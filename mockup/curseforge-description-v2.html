@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CurseForge Description v2 (proposal)</title>
+<style>
+  :root { --bg:#0d0d0d; --panel:#1b1b1b; --text:#d8d8d8; --muted:#9a9a9a; --head:#f1f1f1; --accent:#f16436; --line:#2c2c2c; --gold:#e8c35a; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .bar { background:#000; padding:10px 24px; color:var(--muted); font-size:13px; border-bottom:1px solid var(--line); }
+  .bar b { color:var(--accent); }
+  .wrap { max-width:900px; margin:24px auto; padding:0 16px; }
+  .card { background:var(--panel); border-radius:8px; padding:28px 32px; }
+  h1 { color:var(--head); font-size:28px; margin:0 0 6px; }
+  h2 { color:var(--head); font-size:20px; margin:30px 0 8px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  h3 { color:var(--head); font-size:16px; margin:18px 0 4px; }
+  .lead { font-size:17px; color:var(--head); margin:0 0 14px; }
+  ul { padding-left:22px; margin:6px 0; } li { margin:4px 0; }
+  ol { padding-left:22px; } ol li { margin:4px 0; }
+  code { background:#000; padding:1px 5px; border-radius:3px; }
+  b, strong { color:var(--head); }
+  p.shot { text-align:center; margin:14px 0 4px; }
+  p.shot img { max-width:100%; height:auto; border:1px solid #333; border-radius:4px; }
+  p.cap { text-align:center; color:var(--muted); font-size:13px; margin:0 0 12px; font-style:italic; }
+  .small { color:var(--muted); font-size:13px; }
+  .note { max-width:900px; margin:0 auto 24px; padding:0 16px; color:var(--muted); font-size:13px; }
+  .note li { margin:2px 0; }
+</style>
+</head>
+<body>
+<div class="bar"><b>PROPOSAL v2</b>: simpler CurseForge description, most important things first, no "new in x.y". Not published. Images are local; on CurseForge they come from the Media tab.</div>
+<div class="wrap"><div class="card">
+
+<h1>Healer Forever</h1>
+<p class="lead">Party and raid frames made for healing on WoW Forever. Click a bar to heal, see who needs help at a glance, and never forget a buff.</p>
+
+<ul>
+  <li><b>Click-to-heal</b>: bind spells to your mouse buttons. Heals land only on the player you click, never on you by mistake.</li>
+  <li><b>Clear party and raid frames</b>: health, mana, incoming heals, range, aggro and dead players, all visible at once.</li>
+  <li><b>Buff reminders</b>: a button appears on anyone missing your buff. One click (or one key) casts it.</li>
+  <li><b>Dispel help</b>: debuffs you can remove are coloured by type, with timers.</li>
+  <li><b>Threat bar</b>: see who is about to pull aggro before the damage lands.</li>
+  <li><b>Your MP5</b>: your mana regen and the 5-second rule right on your mana bar.</li>
+</ul>
+
+<p class="shot"><img src="screenshots/bars-party-preview.png" alt="Party frames" width="640"></p>
+<p class="cap">A 5-player party: incoming heal, a missing-blessing button, dispel colours, out of range and a dead player.</p>
+
+<h2>Quick start</h2>
+<ol>
+  <li>Install and log in. Your party frames show up straight away.</li>
+  <li>Type <code>/hf</code> to open the options.</li>
+  <li>In <b>Click-Casting</b>, drag your heals onto mouse buttons. Then just click a bar to heal.</li>
+  <li>Optional: in <b>Buff Presets</b>, press <i>Load example</i> for your class to get buff reminders.</li>
+</ol>
+
+<h2>Click-casting</h2>
+<ul>
+  <li>Mouse buttons 1-8 with Shift, Ctrl, Alt (Option) and Cmd on Mac.</li>
+  <li>Out of range or out of sight? Nothing is cast, and nothing falls back onto you.</li>
+  <li>Click a dead player to resurrect them.</li>
+  <li>The bar tooltip shows only the bindings for the keys you are holding.</li>
+</ul>
+<p class="shot"><img src="screenshots/options-click-casting.png" alt="Click-casting" width="640"></p>
+
+<h2>Party frames</h2>
+<ul>
+  <li>You, your party and pets, side by side or stacked, moved as one group.</li>
+  <li>Class-coloured health with a mana / rage / energy bar.</li>
+  <li><b>Incoming heals</b> in light green, <b>overheal</b> in dark green, also in combat.</li>
+  <li><b>Range at a glance</b>: OUT OF RANGE and NOT VISIBLE badges, CAN'T RESURRECT on dead players out of reach.</li>
+  <li>Target glow, aggro border, dead / ghost / offline, optional low-health pulse.</li>
+</ul>
+
+<h3>Threat bar (optional)</h3>
+<p>A thin strip above each health bar. It covers every mob in the fight and needs no target.</p>
+<ul>
+  <li><b style="color:#e8d84a">Yellow</b>: more threat than the tank, about to be attacked.</li>
+  <li><b style="color:#f0953a">Orange</b>: tanking, but about to lose aggro.</li>
+  <li><b style="color:#e04a3a">Red</b>: has aggro.</li>
+  <li><b style="color:#5cc35c">Green</b> (optional): safe.</li>
+</ul>
+
+<h3>MP5 on your mana bar (optional)</h3>
+<p>Your mana regen (from Spirit, buffs and gear) on the right of your own mana bar. After each spell that costs mana, a gold line runs along the bar for 5 seconds: the 5-second rule. You can also show your current mana on the left.</p>
+<p class="shot"><img src="screenshots/mana-bar-mp5.png" alt="MP5 on the mana bar" width="360"></p>
+<p class="cap">Current mana on the left, MP5 on the right, the gold 5-second line on top.</p>
+
+<p class="shot"><img src="screenshots/options-mp5.png" alt="Frames &amp; Bars options" width="640"></p>
+<p class="cap">Frames &amp; Bars options. Changes show on the frames straight away.</p>
+
+<h2>Raid frames</h2>
+<ul>
+  <li>Switches by itself: party bars in a party, raid bars in a raid or battleground.</li>
+  <li>40 bars in 8 groups, as columns or rows.</li>
+  <li><b>Hurt stands out</b>: full-health bars are muted, hurt players show the missing health big and red.</li>
+  <li>Shows only your own buffs and the debuffs you can dispel, so the bars stay clean.</li>
+  <li>Click-casting works the same as on party bars. <i>Preview full raid</i> lets you try it without a raid.</li>
+</ul>
+<p class="shot"><img src="screenshots/raid-preview-40.png" alt="40-player raid" width="640"></p>
+
+<h2>Buff reminders</h2>
+<ul>
+  <li>Choose which of your buffs each class and role (Tank / Healer / DPS) should get: Paladin blessings, Priest, Mage and Druid buffs.</li>
+  <li>A button appears on anyone missing a buff or whose buff is running out. Left-click casts it, right-click casts the group version.</li>
+  <li><b>Smart buff key</b>: one key press casts the next missing buff, in parties and raids.</li>
+</ul>
+<p class="shot"><img src="screenshots/options-buff-presets.png" alt="Buff presets" width="640"></p>
+
+<h2>Also included</h2>
+<ul>
+  <li><b>Buffs and debuffs</b> drawn by the game itself, so they stay right in combat. Adjustable size, position and timers.</li>
+  <li><b>Minimap</b>: party members as class-coloured dots, an X where someone died, and a button with status badges.</li>
+</ul>
+
+<h2>Help built in</h2>
+<ul>
+  <li>Help &amp; Contact tab with all commands, quick start tips, and a Report a problem button that collects everything needed for a bug report, ready to copy.</li>
+  <li>Type <code>/hf</code> to open the options, <code>/hf raid</code> to see which layout is active, <code>/hf perf</code> to see how much CPU and memory the addon uses.</li>
+</ul>
+
+<h2>Notes</h2>
+<ul>
+  <li>Made for WoW Forever.</li>
+  <li>Settings are saved per character, and updating keeps your settings.</li>
+  <li>Nothing is cast automatically: every cast is your own click or key press.</li>
+  <li>Addons can't detect line of sight to friendly players.</li>
+</ul>
+
+<p>Problems or ideas? Use Help &amp; Contact → Report a problem in game, or write to healer.forever.trtg@gmail.com.</p>
+<p class="small">© 2026 trtg. All rights reserved.</p>
+
+</div></div>
+<div class="note">
+  <b>What changed compared with today's description</b>
+  <ul>
+    <li>Top: one sentence plus 6 key points, then the main picture. Someone scrolling sees what the addon does in 5 seconds.</li>
+    <li>New "Quick start" (4 steps) right after the picture.</li>
+    <li>Sections ordered by importance: click-casting, party frames (with threat bar and MP5 inside), raid, buffs, then everything else.</li>
+    <li>No "new in 0.x" headings. What's new lives in the changelog.</li>
+    <li>7 pictures instead of 13. The others stay in the Gallery tab.</li>
+    <li>Shorter bullets, fewer details. The bottom (Help built in, Notes, contact) stays exactly as today.</li>
+  </ul>
+</div>
+</body>
+</html>

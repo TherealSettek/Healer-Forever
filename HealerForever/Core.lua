@@ -29,6 +29,10 @@ ns.DEFAULTS = {
         threatBarHeight = 3,
         threatBarOnlyCombat = true,
         threatBarShowSafe = false,   -- green strip for level 0 (in the fight, less threat than the tank)
+        -- the player's own mana bar (Frames/Mp5.lua): MP5 on the right, current mana on the left. Either one makes every
+        -- member's power bar taller; both off = the power bar is exactly as before
+        showMp5 = false,
+        showManaText = false,
         range = {
             style = "badge", dim = 72, badge = true, healable = true,
             healableColor = { r = 0.3, g = 0.9, b = 0.4 }, outColor = { r = 0.6, g = 0.6, b = 0.6 },

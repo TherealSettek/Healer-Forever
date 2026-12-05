@@ -20,6 +20,7 @@ Data\Spells.lua
 Frames\Auras.xml
 Frames\Auras.lua
 Frames\UnitFrames.lua
+Frames\Mp5.lua
 Frames\RaidStyle.lua
 Frames\RaidFrames.lua
 Frames\RaidPreview.lua

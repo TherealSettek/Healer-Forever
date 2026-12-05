@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Healer Forever MP5 and Overheal</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--gold:#ffd100;--muted:#9a927e;--heal:#7dff9b;--hid:#6a86a8;--text:#e8e2d0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Friz Quadrata TT",Georgia,"Times New Roman",serif;color:#e8e2d0;background:radial-gradient(ellipse at 30% 70%,#3b4a2a 0%,#1f2a18 35%,#0d120b 70%),#0d120b;padding:16px}
+a{color:var(--gold)}
+h1{margin:0 0 4px;font-size:20px;color:var(--gold);font-weight:normal;text-shadow:1px 1px 1px #000}
+.part{margin:26px 0 6px;font-size:18px;color:var(--gold);font-weight:normal;border-bottom:2px solid #6a5a2a;padding-bottom:3px;text-shadow:1px 1px 1px #000}
+.sub{font-size:12px;color:#ffffffa0;margin-bottom:12px;line-height:1.5}
+.panel{background:#000000c8;border:2px solid #8a8a94;border-radius:4px;padding:10px 12px;margin:10px 0}
+.panel h3{margin:0 0 6px;font-size:14px;color:var(--gold);font-weight:normal}
+.path{font-size:11px;color:var(--muted);margin-bottom:8px}
+.pg{display:grid;gap:10px 22px;grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.opt{font-size:12px}
+.opt .r{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.opt .r>label:first-child,.opt .r>span.l{min-width:150px}
+.opt .r label{white-space:nowrap}
+.opt .hint{font-size:11px;color:var(--muted);line-height:1.45;margin-top:3px}
+.opt .hint b{color:#cfc7aa;font-weight:normal}
+.opt.dis{opacity:.45}
+input[type=range]{accent-color:#d8a83a;width:110px}
+input[type=radio]{accent-color:#d8a83a}
+.v{min-width:34px;text-align:right;color:var(--gold);font-size:11px;display:inline-block}
+select{background:#000;color:#e8e2d0;border:2px solid #6a6a74;border-radius:3px;padding:2px 5px;font:12px Georgia,serif}
+input[type=checkbox]{accent-color:#d8a83a;width:15px;height:15px}
+.btn{font:11px Georgia,serif;color:var(--gold);background:linear-gradient(#b02a2a,#6a1010 50%,#3a0606);border:1px solid #000;border-radius:4px;padding:3px 9px;cursor:pointer;box-shadow:inset 0 0 0 1px #d8a0a055}
+.btn.off{background:linear-gradient(#3a3a40,#1a1a1e);color:#ccc}
+.sec{font-size:12px;color:var(--gold);border-bottom:1px solid #4a4a52;margin:10px 0 6px;padding-bottom:2px}
+.simrow{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:4px;align-items:center}
+.cap{margin-top:10px;font-size:11px;color:var(--muted);line-height:1.5;border-top:1px solid #3a3a42;padding-top:6px}
+.cap code,.note code,.hint code,.explain code{color:#cfc7aa;font:11px ui-monospace,Menlo,monospace}
+.cap b{color:#cfc7aa;font-weight:normal}
+.pro{color:#8fd88f}.con{color:#e09080}
+.mem{color:#d8b060;font-style:italic}
+.note{background:#1a1408cc;border:1px solid #6a5a2a;border-radius:4px;padding:8px 10px;font-size:12px;color:#e8d9a8;margin:12px 0;line-height:1.55}
+.explain{background:#0b1a10d8;border:1px solid #2e7a45;border-radius:4px;padding:8px 12px;font-size:12.5px;color:#d8ecd8;margin:10px 0;line-height:1.6}
+.explain b{color:#9dffb0;font-weight:normal}
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(720px,1fr));align-items:start}
+.col{background:#000000a0;border:2px solid #6a6a74;border-radius:4px;padding:10px 12px;cursor:pointer}
+.col.sel{border-color:var(--gold);box-shadow:0 0 8px #ffd10066}
+.col h2{margin:0 0 2px;font-size:15px;color:var(--gold);font-weight:normal}
+.col .desc{font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.45}
+.edge-l{font-size:10px;color:var(--muted);margin:8px 0 2px;white-space:nowrap}
+.dim-l{font-size:10px;color:#8ab0e0;margin-top:2px}
+.off-msg{font-size:12px;color:var(--muted);padding:6px 0}
+
+/* ---- party (original bars + bar borders, range badge B), same as threat-bar.html ---- */
+.party{display:flex;gap:8px;align-items:flex-start;flex-wrap:nowrap}
+.ou{width:132px;display:flex;flex-direction:column;position:relative;cursor:pointer;flex:none}
+.ou.oor{opacity:.72}
+.ou.hid{opacity:.75}
+.oa{display:flex;gap:2px;min-height:29px;padding-bottom:11px;align-items:flex-start}
+.ico{position:relative;width:16px;height:16px;display:grid;place-items:center;font-size:8px;font-weight:bold;color:#fff;border:1px solid #000;flex:none;margin-right:4px}
+.ico .tm{position:absolute;bottom:-11px;left:-3px;right:-3px;text-align:center;font-size:9px;font-weight:bold;color:#fff;text-shadow:0 0 2px #000,1px 1px 0 #000;line-height:1}
+.oa.db .ico{width:20px;height:20px}
+.oa.db{padding-bottom:0;margin-top:3px;min-height:20px}
+.oa.db .ico .tm{color:#ffd100}
+.tslot{position:relative;margin-bottom:3px;height:3px}
+.obar{position:relative}
+.ohp{position:relative;height:44px;background:#2a0d0d;overflow:hidden;border:2px solid #8a8aa0;border-radius:5px;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000}
+.fill{position:absolute;left:0;top:0;bottom:0;background-color:var(--cc);background-image:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,.04) 48%,rgba(0,0,0,.28))}
+.nm{position:absolute;left:5px;top:3px;font-size:12px;color:#fff;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000;z-index:3;white-space:nowrap;max-width:84px;overflow:hidden}
+.vl{position:absolute;right:5px;top:3px;font-size:11px;color:#fff;text-shadow:1px 1px 1px #000;z-index:3}
+.opw{height:8px;background:#111;position:relative;margin-top:2px;border:2px solid #8a8aa0;border-radius:4px;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;overflow:hidden}
+.opw i{position:absolute;left:0;top:0;bottom:0;background-image:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,.04) 48%,rgba(0,0,0,.28))}
+.ou:hover .obar{outline:1px solid #fff;outline-offset:1px}
+.ou.tgt .obar{outline:1px solid var(--gold);outline-offset:1px;filter:drop-shadow(0 0 5px var(--gold))}
+.ou.inr .ohp{box-shadow:0 0 0 1px #000,inset 4px 0 0 #4cff6a}
+.ou.oor .ohp,.ou.oor .opw{border-style:dashed;border-color:#8a8a8a}
+.ou.hid .ohp,.ou.hid .opw{border-style:dotted;border-color:var(--hid)}
+.ou.hid .fill,.ou.hid .opw i{filter:grayscale(1) brightness(.6)}
+.hatchx{position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(45deg,#1a2a4080 0 3px,transparent 3px 7px),repeating-linear-gradient(-45deg,#1a2a4080 0 3px,transparent 3px 7px);pointer-events:none}
+.badge{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);z-index:4;font-size:9px;letter-spacing:.5px;color:#fff;background:#000000d0;border:1px solid var(--bc,#c86a5a);border-radius:9px;padding:1px 7px;white-space:nowrap;pointer-events:none}
+.deadfx{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding-top:12px;background:#10101099;font-weight:bold;letter-spacing:2px;color:#d04040;text-shadow:-1px -1px 0 #000,1px 1px 0 #000;font-size:13px;pointer-events:none}
+.deadfx.gh{color:#b8c0c8}
+.tag{position:absolute;right:4px;bottom:1px;font-size:9px;color:#ffb070;z-index:5;text-shadow:1px 1px 0 #000}
+@keyframes lowpulse{0%,100%{opacity:0}50%{opacity:.55}}
+.lowfx{position:absolute;inset:0;background:#ff1a1a;mix-blend-mode:screen;animation:lowpulse 1s infinite;pointer-events:none;z-index:2}
+
+/* ---- MP5 ---- */
+.o5{position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:2;color:#fff;font-weight:bold;line-height:1;white-space:nowrap;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
+.o5.dimt{color:#9a9aa8}
+.o5 .lo{color:#9a9aa8}
+.o5 .act{color:#fff}
+.o5.inrule{color:#c8d4ff}
+.mp5line{margin-top:2px;font-weight:bold;line-height:1.15;color:#9fc4ff;text-shadow:1px 1px 0 #000,-1px -1px 0 #000;white-space:nowrap;padding-left:1px}
+.mp5line .lo{color:#7a7a88}
+.mp5line .act{color:#fff}
+.sweep{position:absolute;left:0;top:0;height:2px;background:#ffd100;box-shadow:0 0 3px #ffd100;z-index:3;width:0}
+.sweep.loop{animation:sweepA 5s linear infinite}
+.sweep.once{animation:sweepA 5s linear 1 forwards}
+@keyframes sweepA{from{width:100%}to{width:0}}
+.hgt{font-size:10px;color:#8ab0e0;margin-top:4px}
+
+/* ---- overheal ---- */
+.pred{position:absolute;top:0;bottom:0;background:rgba(125,255,155,.6);z-index:1}
+.ovT{position:absolute;right:0;top:0;bottom:0;background:rgba(46,158,74,.7);z-index:2}
+.ovC{position:absolute;right:0;top:0;bottom:0;z-index:2;background:repeating-linear-gradient(45deg,rgba(230,60,40,.8) 0 3px,rgba(120,20,10,.35) 3px 6px);box-shadow:inset 1px 0 0 #ff6040}
+.ovB{position:absolute;left:100%;top:2px;height:40px;z-index:8;background:repeating-linear-gradient(45deg,#b8ffc8 0 3px,#4cc070 3px 6px);border:1px solid #000;border-left:none;border-radius:0 3px 3px 0;opacity:.92;pointer-events:none}
+.inc{position:absolute;right:4px;bottom:2px;font-size:10px;color:#7dff9b;z-index:3;text-shadow:1px 1px 0 #000,-1px -1px 0 #000;white-space:nowrap}
+.inc .ov{color:#ff9a30}
+.inc.or{color:#ff9a30;font-weight:bold}
+.zoomwrap{display:flex;gap:18px;align-items:flex-start;margin-top:10px}
+.zoom2{zoom:2;width:132px;flex:none}
+.castbar{font-size:11px;color:#cfc7aa;margin-bottom:4px}
+.castbar .cb{display:inline-block;width:120px;height:9px;border:1px solid #000;box-shadow:0 0 0 1px #8a8a94;background:#111;vertical-align:middle;margin:0 6px;position:relative;overflow:hidden}
+.castbar .cb i{position:absolute;left:0;top:0;bottom:0;width:62%;background:linear-gradient(#ffe070,#c89000)}
+.zlegend{font-size:11px;color:var(--muted);line-height:1.6}
+.zlegend .sw{display:inline-block;width:20px;height:9px;vertical-align:middle;margin-right:5px;box-shadow:0 0 0 1px #000}
+
+/* ---- tooltip (GameTooltip look) ---- */
+#tip{position:fixed;z-index:100;display:none;pointer-events:none;min-width:200px;background:#060a1aee;border:2px solid #b0b0b8;border-radius:5px;box-shadow:0 0 0 1px #000,0 3px 8px #000;padding:7px 10px;font-size:12px;line-height:1.5}
+#tip .t1{font-size:14px;color:#fff}
+#tip .g{color:#8a8a8a;font-size:11px}
+#tip .h{color:var(--gold)}
+#tip .r{display:flex;justify-content:space-between;gap:14px}
+#tip .r span:last-child{color:#fff}
+#tip .now{color:#4cff6a;font-size:10px;margin-left:4px}
+
+/* ---- in-game options panel mock ---- */
+.wowopt{display:flex;max-width:860px;background:linear-gradient(#141418f0,#08080cf0);border:3px solid #9a9aa6;border-radius:6px;box-shadow:0 0 0 1px #000,0 4px 12px #000;margin:10px 0}
+.wowopt nav{width:160px;background:#00000066;border-right:2px solid #5a5a62;padding:10px 8px}
+.wowopt nav div{padding:6px 10px;font-size:13px;color:#ccc;border:1px solid transparent;margin-bottom:2px}
+.wowopt nav div.act{color:var(--gold);border-color:#8a6a1a;background:linear-gradient(#5a1a1a,#2a0808)}
+.wowopt .pane{flex:1;padding:12px 18px}
+.wowopt h2{margin:0 0 4px;font-size:15px;color:var(--gold);font-weight:normal}
+.wowopt p.hint{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0;cursor:pointer;color:#fff}
+.chk input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;flex:none;background:linear-gradient(#2a2a30,#0c0c10);border:2px solid #8a8a94;border-radius:3px;box-shadow:0 0 0 1px #000;display:grid;place-items:center;cursor:pointer}
+.chk input:checked::after{content:"";width:5px;height:10px;border:solid var(--gold);border-width:0 3px 3px 0;transform:rotate(40deg) translate(-1px,-1px)}
+.chk input:hover{border-color:var(--gold)}
+.ind{margin-left:26px}
+.ind2{margin-left:52px;font-size:12px;color:#ddd;display:flex;align-items:center;gap:10px;margin-top:3px;margin-bottom:3px}
+.grey{opacity:.4;pointer-events:none}
+.new{font-size:9px;color:#000;background:var(--gold);border-radius:3px;padding:0 4px;margin-left:6px;letter-spacing:.5px}
+.wh{font-size:11px;color:var(--muted);margin:-2px 0 4px 52px}
+</style>
+</head>
+<body>
+<h1>Healer Forever: MP5 on your mana bar, and overheal</h1>
+<div class="sub">Built on the approved look: the original bars with a border around the health and power bars, range badge style B, and the same bars as the threat bar mockup.
+Hover a bar, click a bar to target it, click a column to pick it. &middot; <a href="index.html">Back to the main mockup</a> &middot; <a href="threat-bar.html">Threat bar mockup</a></div>
+
+<!-- ======================= PART 1 ======================= -->
+<div class="part">Part 1. MP5 on your own mana bar (new)</div>
+<div class="explain">
+<b>What it is:</b> your mana regen per 5 seconds, on <b>your own</b> frame only, never on other party members. Only when your character uses mana (a Warrior or Rogue sees nothing).
+Off by default. It counts everything: Spirit, MP5 on gear and buffs like Blessing of Wisdom.<br>
+<b>The 5-second rule:</b> for 5 s after you spend mana, Spirit regen stops and only "while casting" regen remains (gear MP5 and some talents and buffs). That is why there are two numbers.
+Hover your own frame to see the breakdown.
+</div>
+
+<div class="panel" id="panel1">
+  <h3>Options &gt; Frames &amp; Bars &gt; MP5</h3>
+  <div class="path">Each control maps 1:1 to a future addon option, labelled as it would appear in the addon. "Your settings" uses all of them; the four columns always show their own placement.</div>
+  <div class="pg">
+    <div class="opt"><div class="r"><label for="o-mp5">Show my MP5 on my mana bar</label><input type="checkbox" id="o-mp5" data-k="mp5"></div>
+      <div class="hint">Default off. Turn on to see it in "Your settings".</div></div>
+    <div class="opt" data-dep="mp5"><div class="r"><span class="l">Show</span><span><label><input type="radio" name="o-both" value="0" data-k="both"> Total only</label> &nbsp;<label><input type="radio" name="o-both" value="1" data-k="both"> Not casting + casting</label></span></div>
+      <div class="hint">Total only: one number. Both: <b>142 / 48</b> (not casting / while casting).</div></div>
+    <div class="opt" data-dep="mp5"><div class="r"><label for="o-size">Text size</label><span><input type="range" id="o-size" data-k="size" min="7" max="12"> <span class="v" data-v="size"></span></span></div>
+      <div class="hint">7-12. Text inside the bar makes <b>your</b> mana bar taller (text size + 5 px); everyone else stays 8 px.</div></div>
+    <div class="opt" data-dep="mp5"><div class="r"><label for="o-place">Placement</label><select id="o-place" data-k="place"><option value="A">A. Inside the bar, right</option><option value="B">B. Inside, both, dims in the rule</option><option value="C">C. Line under the bar</option><option value="D">D. Inside + 5-second sweep</option></select></div>
+      <div class="hint">Only needed if we keep more than one; once you pick, this becomes fixed. Clicking a column sets it too.</div></div>
+  </div>
+  <div class="sec">Simulate (mockup only, not addon options)</div>
+  <div class="simrow">
+    <label><input type="checkbox" id="s-cast"> Just cast a spell (5-second rule, repeats)</label>
+    <button class="btn" id="s-once">Cast once (5 s)</button>
+    <span>Player class: <label><input type="radio" name="s-cls" value="Paladin" checked> Paladin (mana)</label> <label><input type="radio" name="s-cls" value="Warrior"> Warrior (rage)</label></span>
+    <span id="s-state" style="color:var(--muted);font-size:11px"></span>
+  </div>
+</div>
+
+<div class="panel">
+  <h3>Your settings</h3>
+  <div class="path">The party exactly as the options above would draw it in game. Hover your own frame for the tooltip.</div>
+  <div id="mine1"></div>
+</div>
+
+<div class="cols" id="cols1"></div>
+
+<div class="panel">
+  <h3>In-game options: where the new checkbox goes</h3>
+  <div class="path">Mock of the real Options window, Frames &amp; Bars pane (the checkboxes from the addon today, in order). It shares state with the panels above. The new lines are indented under "Show mana / rage / energy bar" and greyed out when that is off.</div>
+  <div class="wowopt">
+    <nav><div>General</div><div>Buff Presets</div><div>Click-Casting</div><div class="act">Frames &amp; Bars</div><div>Raid</div><div>Minimap</div><div>Help &amp; Contact</div></nav>
+    <div class="pane" id="wowpane">
+      <h2>Frames &amp; Bars</h2><p class="hint">(layout, size and border settings above this, unchanged)</p>
+      <label class="chk"><input type="checkbox" data-k="showPower"> Show mana / rage / energy bar</label>
+      <div id="wp-mp5">
+        <label class="chk ind"><input type="checkbox" data-k="mp5"> Show my MP5 on my mana bar <span class="new">NEW</span></label>
+        <div class="wh">Only on your own frame, and only if you use mana.</div>
+        <div id="wp-mp5sub">
+          <div class="ind2">Show: <label><input type="radio" name="w-both" value="0" data-k="both"> Total only</label><label><input type="radio" name="w-both" value="1" data-k="both"> Not casting + casting</label></div>
+          <div class="ind2">Text size <input type="range" min="7" max="12" data-k="size" style="width:140px"> <span class="v" data-v="size"></span></div>
+        </div>
+      </div>
+      <label class="chk"><input type="checkbox" data-k="showRole"> Show role icons on frames</label>
+      <label class="chk"><input type="checkbox" data-k="showPred"> Show incoming heal (prediction)</label>
+      <label class="chk" id="wp-over"><input type="checkbox" data-k="showOver"> Show overheal</label>
+      <div class="ind2" id="wp-look">Overheal look <span class="new">IF PICKED</span> <select data-k="overLook"><option value="T">Today</option><option value="B">Past the edge</option><option value="C">Hatched end</option><option value="D">Text only</option></select></div>
+      <label class="chk"><input type="checkbox" data-k="lowHp"> Low-HP pulse (only when health is readable)</label>
+      <p class="hint" style="margin-top:10px">(Threat bar section below, unchanged)</p>
+    </div>
+  </div>
+</div>
+
+<div class="note"><b>How the addon would get the numbers (WoW API), and limits:</b><br>
+&bull; <code>GetManaRegen()</code> returns two values per second: <b>not casting</b> and <b>while casting</b>. MP5 = value &times; 5, rounded. These already include Spirit, gear MP5 and buffs. <span class="mem">From memory; check on the real client that gear MP5 and Blessing of Wisdom are included in both values.</span><br>
+&bull; <b>From gear</b>: for each equipped slot, <code>GetInventoryItemLink("player", slot)</code> then <code>GetItemStats(link)</code>, sum the <code>ITEM_MOD_MANA_REGENERATION_SHORT</code> entries. <span class="mem">Key name from memory.</span> Recomputed on <code>PLAYER_EQUIPMENT_CHANGED</code>, not every frame.<br>
+&bull; <b>From Spirit + buffs</b> = not casting minus gear. The game does not split Spirit and buffs further, so the tooltip shows them together.<br>
+&bull; Update on <code>UNIT_AURA</code> (player), <code>UNIT_STATS</code>, <code>PLAYER_EQUIPMENT_CHANGED</code> and <code>UPDATE_SHAPESHIFT_FORM</code>. Hidden when <code>UnitPowerType("player")</code> is not mana (Warrior, Rogue, Druid in Bear or Cat form) and when you are dead or a ghost.<br>
+&bull; Only the player's own stats are read; they should never be secret. If <code>issecret()</code> ever says yes, the text simply hides.<br>
+&bull; <b>5-second rule (B and D):</b> there is no API for it. Start a 5 s timer when your mana goes down (<code>UNIT_POWER_UPDATE</code> for "player", mana lower than before) or on <code>UNIT_SPELLCAST_SUCCEEDED</code> for a spell that cost mana. The sweep in D is one texture whose width shrinks in an <code>OnUpdate</code> (or a <code>StatusBar</code>). A wand or a free spell won't start it, which matches the game.<br>
+&bull; <b>Tooltip:</b> a separate mouse area on the mana bar would steal clicks from click-casting (secure button). So the MP5 lines are <b>added to the existing hover tooltip</b> of your own frame, under the click-cast lines.<br>
+&bull; <b>Textures:</b> text is a <code>FontString</code> (<code>GameFontHighlightSmall</code>, OUTLINE, size from the slider), mana bar unchanged (<code>Interface\TargetingFrame\UI-StatusBar</code>), the D sweep is <code>Interface\Buttons\WHITE8X8</code> tinted gold.
+</div>
+
+<!-- ======================= PART 2 ======================= -->
+<div class="part">Part 2. Overheal: how it works today, and other looks</div>
+<div class="explain">
+<b>How it works today</b> (<code>UF:UpdatePrediction</code>): overheal only appears <b>while a heal is being cast on someone</b> (yours or another healer's, from the game's incoming-heal prediction). Nothing shows after the heal lands.<br>
+&bull; The light green part after the health is the <b>incoming heal</b> (cut off at the bar's end).<br>
+&bull; If the heal is bigger than the missing health, a <b>darker green strip</b> sits at the <b>right end</b> of the bar: width = overheal / max HP of the bar, at least 2 px and at most 30 % of the bar. The bottom-right text reads <b>"+500 (1500 over)"</b> (heals 500, wastes 1500).<br>
+&bull; <b>Why you may never have seen it:</b> in combat the game often hides health and heal values from addons (secret values). Then the addon can't do the maths, so the strip and the text are skipped. The plain green incoming bar still shows, because the game draws it.<br>
+Example below: you cast Holy Light (2000) on Brumgar at 90 % of 5000 HP. He is missing 500, so 1500 is overheal.
+</div>
+
+<div class="panel" id="panel2">
+  <h3>Options &gt; Frames &amp; Bars &gt; Overheal</h3>
+  <div class="path">The first two already exist in the addon (default on). "Overheal look" would only be added if you pick a new look.</div>
+  <div class="pg">
+    <div class="opt"><div class="r"><label for="o-pred">Show incoming heal (prediction)</label><input type="checkbox" id="o-pred" data-k="showPred"></div>
+      <div class="hint">Existing. Off hides everything in Part 2.</div></div>
+    <div class="opt"><div class="r"><label for="o-over">Show overheal</label><input type="checkbox" id="o-over" data-k="showOver"></div>
+      <div class="hint">Existing. Off keeps the incoming bar and "+500" but drops the overheal part.</div></div>
+    <div class="opt" data-dep="showOver"><div class="r"><label for="o-look">Overheal look</label><select id="o-look" data-k="overLook"><option value="T">Today: strip at the bar end</option><option value="B">B. Past the edge</option><option value="C">C. Hatched red end</option><option value="D">D. Text only</option></select></div>
+      <div class="hint">Clicking a column sets it too.</div></div>
+  </div>
+  <div class="sec">Simulate (mockup only, not addon options)</div>
+  <div class="simrow">
+    <label><input type="checkbox" id="v-cast"> Casting a heal on the target (Brumgar)</label>
+    <span>Target HP <input type="range" id="v-hp" min="5" max="100"> <span class="v" id="v-hpv"></span></span>
+    <span>Incoming heal <input type="range" id="v-inc" min="0" max="4000" step="100"> <span class="v" id="v-incv"></span></span>
+    <label><input type="checkbox" id="v-secret"> Values hidden (secret, combat)</label>
+    <button class="btn off" id="v-reset">Reset</button>
+  </div>
+  <div id="v-math" style="font-size:11px;color:var(--muted)"></div>
+</div>
+
+<div class="panel">
+  <h3>Your settings</h3>
+  <div class="path">The party as the options above would draw it.</div>
+  <div id="mine2"></div>
+</div>
+
+<div class="cols" id="cols2"></div>
+
+<div class="note"><b>Overheal: textures and API limits:</b><br>
+&bull; Health bar: <code>Interface\TargetingFrame\UI-StatusBar</code>; incoming bar: second StatusBar (0.49, 1, 0.61, 0.6) anchored to the health fill's right edge. The health bar clips its children (<code>SetClipsChildren(true)</code>), so <b>B</b> needs its strip parented to the button instead, anchored to the health bar's right edge.<br>
+&bull; Today's strip and B: <code>Interface\Buttons\WHITE8X8</code> tinted. Stripes for B and C: a tiled stripe texture with <code>SetHorizTile(true)</code>. Candidates <code>Interface\RaidFrame\Shield-Overlay</code> (white stripes, tint green or red) or <code>Interface\RaidFrame\Absorb-Overlay</code> <span class="mem">(both from memory, may not exist in this client)</span>; fallback: a small stripe file shipped in the addon's <code>media/</code>.<br>
+&bull; Text: <code>GameFontHighlightSmall</code> FontString, bottom-right, as today. D uses orange (1, 0.6, 0.2).<br>
+&bull; <b>Secret values:</b> every look needs readable health and heal numbers to work out "over". When they are secret, all four show only the plain incoming bar. Possible later: the game's heal calculator (<code>CreateUnitHealPredictionCalculator</code>) may offer a clamped or overflow value that can be passed straight to a StatusBar while secret <span class="mem">(unverified, check on the real client)</span>.<br>
+&bull; B sticks out into the gap between frames (8 px here) and over the next frame in the horizontal layout. Capped at 30 % like today.
+</div>
+
+<div id="tip"></div>
+
+<script>
+try{localStorage.removeItem('hf-mp5-overheal')}catch(_){}
+const CC={Warrior:'#C69B6D',Paladin:'#F48CBA',Rogue:'#FFF468',Mage:'#3FC7EB',Priest:'#FFFFFF',Druid:'#FF7C0A'};
+const PWC={mana:'#0000ff',rage:'#ff0000',energy:'#ffff00'};
+const ROLE={T:'🛡',H:'✚',D:'⚔'};
+const MP={nc:142,c:48,gear:40,mana:4200,maxMana:5800};
+const PAL={id:'p',n:'Lightwynn',cls:'Paladin',role:'H',hp:88,max:3950,pw:MP.mana/MP.maxMana,pt:'mana',st:'alive',buffs:[['K','#c89b3c','52m'],['W','#7a6ad8','14m']],deb:[]};
+const WAR={id:'p',n:'Gorvak',cls:'Warrior',role:'D',hp:88,max:4880,pw:.3,pt:'rage',st:'alive',buffs:[['M','#c89b3c','47m'],['W','#7a6ad8','14m']],deb:[]};
+const OTHERS=[
+ {id:'w',n:'Brumgar',cls:'Warrior',role:'T',hp:62,max:5000,pw:.45,pt:'rage',st:'alive',buffs:[['M','#c89b3c','47m'],['F','#c0c0e0','26m']],deb:[['S','#c03030','12s']]},
+ {id:'h',n:'Mirethel',cls:'Priest',role:'H',hp:18,max:3960,pw:.55,pt:'mana',st:'low',buffs:[['F','#c0c0e0','26m']],deb:[['P','#3c8cff','8s']]},
+ {id:'m',n:'Ilvaris',cls:'Mage',role:'D',hp:74,max:3870,pw:.81,pt:'mana',st:'out',buffs:[['I','#5ab0e8','49m'],['F','#c0c0e0','26m']],deb:[]},
+ {id:'d',n:'Fenra',cls:'Druid',role:'D',hp:0,max:4100,pw:0,pt:'mana',st:'dead',buffs:[],deb:[]},
+];
+const EDGE_OTHERS=[
+ {id:'e1',n:'Ilvaris',cls:'Mage',role:'D',hp:66,max:3870,pw:.5,pt:'mana',st:'hid',buffs:[],deb:[],label:'Not visible'},
+ {id:'e2',n:'Mirethel',cls:'Priest',role:'H',hp:0,max:3960,pw:0,pt:'mana',st:'ghost',buffs:[],deb:[],label:'Ghost'},
+];
+const DEF={mp5:false,both:'0',size:9,place:'A',showPower:true,showRole:true,showPred:true,showOver:true,overLook:'T',lowHp:false};
+let O={...DEF};
+const SIM={cast:false,once:false,cls:'Paladin'};
+const OV0={casting:true,hp:90,inc:2000,secret:false};
+let OV={...OV0};
+let target='w';
+let onceTimer=null;
+
+const isGone=m=>m.st==='dead'||m.st==='ghost'||m.st==='deadoor';
+function player(over){const b=SIM.cls==='Paladin'?PAL:WAR;return {...b,...(over||{})}}
+function party1(){return [player(),...OTHERS]}
+function edge1(){return [player({id:'p2',hp:22,st:'low',label:'You, low HP',buffs:[]}),player({id:'p3',hp:0,pw:0,st:'dead',label:'You, dead (no MP5)',buffs:[]}),...EDGE_OTHERS]}
+function party2(){return [player(),...OTHERS.map(m=>m.id==='w'?{...m,hp:OV.hp}:m)]}
+
+/* MP5 parts. cfg: {place,both,size} */
+function inRule(){return SIM.cast||SIM.once}
+function mp5Inside(cfg){
+  const r=inRule(), s=cfg.size;
+  if(cfg.place==='A'){
+    return cfg.both?`<span class="o5" style="font-size:${s}px">${MP.nc} / ${MP.c} mp5</span>`:`<span class="o5" style="font-size:${s}px">${MP.nc} mp5</span>`;
+  }
+  if(cfg.place==='B'){
+    const t=cfg.both?`${MP.nc} / ${MP.c} mp5`:`${MP.nc} mp5`;
+    return `<span class="o5 ${r?'dimt':''}" style="font-size:${s}px">${t}</span>`;
+  }
+  if(cfg.place==='D'){
+    const sw=r?`<span class="sweep ${SIM.once&&!SIM.cast?'once':'loop'}"></span>`:'';
+    const t=cfg.both?(r?`<span class="lo">${MP.nc}</span> / <span class="act">${MP.c}</span> mp5`:`<span class="act">${MP.nc}</span> / <span class="lo">${MP.c}</span> mp5`)
+                    :(r?`${MP.c} mp5`:`${MP.nc} mp5`);
+    return sw+`<span class="o5 ${r&&!cfg.both?'inrule':''}" style="font-size:${s}px">${t}</span>`;
+  }
+  return '';
+}
+function mp5Below(cfg){
+  const r=inRule(), s=cfg.size;
+  if(!cfg.both)return `<div class="mp5line" style="font-size:${s}px">MP5 ${MP.nc}</div>`;
+  return `<div class="mp5line" style="font-size:${s}px">MP5 <span class="${r?'lo':'act'}">${MP.nc}</span> (casting <span class="${r?'act':'lo'}">${MP.c}</span>)</div>`;
+}
+
+/* Overheal parts. look: T,B,C,D */
+const INNER=128;
+function overParts(m,look){
+  if(!look||m.id!=='w'||!OV.casting||isGone(m)||!O.showPred)return {inner:'',outer:''};
+  const mx=m.max, hpv=Math.round(mx*m.hp/100), amount=OV.inc;
+  if(amount<=0)return {inner:'',outer:''};
+  const predW=Math.min(amount/mx*100,100-m.hp);
+  let inner=`<div class="pred" style="left:${m.hp}%;width:${predW}%"></div>`, outer='';
+  if(OV.secret)return {inner,outer};
+  const missing=mx-hpv, over=amount-missing, fit=Math.min(amount,missing);
+  const stripPx=Math.max(2,Math.min(over/mx*INNER,INNER*0.3));
+  if(over<=0||!O.showOver){inner+=`<div class="inc">+${fit}</div>`;return {inner,outer}}
+  if(look==='T'){inner+=`<div class="ovT" style="width:${stripPx}px"></div><div class="inc">+${fit} (${over} over)</div>`}
+  if(look==='B'){inner+=`<div class="inc">+${fit} (${over} over)</div>`;outer=`<div class="ovB" style="width:${stripPx}px"></div>`}
+  if(look==='C'){inner+=`<div class="ovC" style="width:${stripPx}px"></div><div class="inc">+${fit} <span class="ov">(${over} over)</span></div>`}
+  if(look==='D'){inner+=`<div class="inc or">${over} over</div>`}
+  return {inner,outer};
+}
+
+/* ctx: {mp5:cfg|null, look:'T'|..|null} */
+function unit(m,ctx){
+  const gone=isGone(m), oor=m.st==='out'||m.st==='deadoor', hid=m.st==='hid', low=m.st==='low'||(!gone&&!hid&&m.hp<30);
+  const hp=gone?0:m.hp, val=hid?'<span style="color:var(--hid)">?</span>':gone?'':Math.round(m.max*hp/100);
+  let over='';
+  if(m.st==='dead')over='<div class="deadfx">DEAD</div>';
+  if(m.st==='ghost')over='<div class="deadfx gh">GHOST</div>';
+  if(m.st==='out')over='<div class="badge">OUT OF RANGE</div>';
+  if(hid)over='<div class="hatchx"></div><div class="badge" style="--bc:var(--hid);color:var(--hid)">NOT VISIBLE</div>';
+  if(low&&!gone)over+='<div class="lowfx"></div>';
+  const isMe=m.id[0]==='p';
+  const cfg=ctx.mp5;
+  const showMp5=!!cfg&&isMe&&m.pt==='mana'&&!gone;
+  const inside=showMp5&&cfg.place!=='C';
+  const powH=inside?cfg.size+5:8;
+  const ov=overParts(m,ctx.look);
+  const showPow=ctx.noPower?false:true;
+  const buffs=ctx.bare?'':`<div class="oa"${m.label?' style="min-height:6px;padding-bottom:0"':''}>${m.buffs.map(b=>`<div class="ico" style="background:${b[1]}">${b[0]}<span class="tm">${b[2]}</span></div>`).join('')}</div>`;
+  const debs=ctx.bare?'':`<div class="oa db">${m.deb.map(b=>`<div class="ico" style="background:#2a0a0a;border:2px solid ${b[1]}">${b[0]}<span class="tm">${b[2]}</span></div>`).join('')}</div>`;
+  const role=ctx.noRole?'':ROLE[m.role]+' ';
+  const cls=['ou',oor?'oor':'',hid?'hid':'',(!oor&&!hid&&!gone)?'inr':'',target===m.id?'tgt':''].join(' ');
+  const pow=showPow?`<div class="opw" style="height:${powH}px"><i style="width:${gone?0:m.pw*100}%;background-color:${PWC[m.pt]}"></i>${inside?mp5Inside(cfg):''}</div>`:'';
+  const below=showMp5&&showPow&&cfg.place==='C'?mp5Below(cfg):'';
+  const hgt=ctx.hgt&&isMe&&!m.label?`<div class="hgt">${inside?`mana bar ${powH} px (others 8)`:showMp5?'mana bar 8 px, +1 line':m.pt!=='mana'?'rage: no MP5':''}</div>`:'';
+  return `<div class="${cls}" data-id="${m.id}" ${showMp5&&showPow?'data-tip="1"':''} style="--cc:${CC[m.cls]}">${m.label?`<div class="edge-l">${m.label}</div>`:''}${buffs}<div class="tslot"></div><div class="obar"><div class="ohp"><div class="fill" style="width:${hp}%"></div>${ov.inner}<div class="nm">${role}${m.n}</div><div class="vl">${val}</div>${over}</div>${ov.outer}${pow}${below}${hgt}</div>${debs}</div>`;
+}
+const row=(list,ctx)=>`<div class="party">${list.map(m=>unit(m,ctx)).join('')}</div>`;
+
+const S1={
+ A:{t:'A. Inside the bar, right: "142 mp5"',d:'One number at the right end of your mana bar. Your mana bar grows from 8 px to text size + 5 px (14 px at size 9) so the text is readable; it shows the not-casting value.',
+  cap:'<span class="pro">+ Simplest, one clear number, no extra line.</span><br><span class="con">- Your frame is a bit taller than the others; does not show what you really get while casting.</span><br><b>Build:</b> one FontString on the power bar, <code>SetPoint("RIGHT", -4, 0)</code>; power bar height raised only on your own button.'},
+ B:{t:'B. Inside, both: "142 / 48 mp5", dims in the rule',d:'Both numbers in the bar. White normally; dimmer grey for the 5 seconds after you spend mana, as a quiet "regen is reduced now" hint.',
+  cap:'<span class="pro">+ Both numbers always visible; the colour change tells you about the 5-second rule without anything extra.</span><br><span class="con">- Longer text (about 60 px at size 9); a grey change is easy to miss.</span><br><b>Build:</b> one FontString; <code>SetTextColor</code> white / 0.6 grey from a 5 s timer started on mana spent.'},
+ C:{t:'C. Line under the bar: "MP5 142 (casting 48)"',d:'A small line just under your mana bar, outside the bar. Bars keep the normal height; only your frame gets one line longer. In the rule, "48" turns white and "142" grey.',
+  cap:'<span class="pro">+ Mana bar unchanged, text never fights with the blue fill, room for both numbers.</span><br><span class="con">- Pushes your debuffs down one line, so your row no longer lines up with the others.</span><br><b>Build:</b> FontString anchored <code>TOPLEFT</code> to the power bar\'s <code>BOTTOMLEFT</code>; debuff row anchor moves down on your button only.'},
+ D:{t:'D. Inside + 5-second sweep',d:'Like A, plus a thin gold line on top of the mana bar that shrinks over the 5 s after a cast. During it the number switches from 142 to 48 (light blue), then back.',
+  cap:'<span class="pro">+ Shows exactly when full regen comes back, handy for "stop casting to drink regen" play.</span><br><span class="con">- Most moving parts; the line flickers during constant casting. The 5 s timer is our own estimate (no API for the rule).</span><br><b>Build:</b> FontString + a 2 px <code>WHITE8X8</code> texture tinted gold, width updated in <code>OnUpdate</code> only while the timer runs.'},
+};
+const S2={
+ T:{t:'Today: dark strip at the bar end',d:'The current look, unchanged. Light green = incoming heal, dark green strip at the right end = overheal (overlaps the end of the health), text "+500 (1500 over)".',
+  cap:'<span class="pro">+ Already built and tested.</span><br><span class="con">- The dark green strip sits on top of real health and the incoming bar, so it is hard to read; easy to mistake for health.</span>'},
+ B:{t:'B. Past the edge',d:'The overheal sticks out past the right edge of the bar, in light green stripes. Inside the bar nothing changes; what sticks out is wasted.',
+  cap:'<span class="pro">+ Very intuitive: "this much does not fit". Health stays readable.</span><br><span class="con">- Pokes into the gap and over the next frame in the horizontal layout (see Brumgar and Mirethel). Needs a texture outside the clipped health bar.</span>'},
+ C:{t:'C. Hatched red end',d:'The incoming part that fits stays green. The overheal amount is drawn as red stripes on top of the bar end, and "(1500 over)" turns orange.',
+  cap:'<span class="pro">+ Red reads as "wasted" at a glance; stays inside the frame.</span><br><span class="con">- Like today it covers the end of the health fill; red on a health bar can look like damage.</span>'},
+ D:{t:'D. Text only: "1500 over"',d:'No strip. The incoming bar stays green, and bottom-right shows "1500 over" in orange instead of "+500 (1500 over)".',
+  cap:'<span class="pro">+ Cleanest bar; a plain number is clear.</span><br><span class="con">- Small text, easy to miss mid-fight; nothing to see at a glance.</span>'},
+};
+
+function mineCfg(){return {place:O.place,both:O.both==='1',size:O.size}}
+function draw1(){
+  const myCfg=O.mp5?mineCfg():null;
+  const ctxMine={mp5:myCfg,noPower:!O.showPower,noRole:!O.showRole,hgt:true};
+  let msg='';
+  if(!O.showPower)msg='<div class="off-msg">"Show mana / rage / energy bar" is off, so there is no mana bar and no MP5.</div>';
+  else if(!O.mp5)msg='<div class="off-msg">MP5 is off (the default). Turn on "Show my MP5 on my mana bar" to see it here.</div>';
+  else if(SIM.cls!=='Paladin')msg='<div class="off-msg">Your character uses rage, so nothing is shown (option has no effect).</div>';
+  document.getElementById('mine1').innerHTML=msg+row(party1(),ctxMine);
+  document.getElementById('cols1').innerHTML=['A','B','C','D'].map(k=>{
+    const cfg={place:k,both:k==='B'||k==='C',size:O.size};
+    const S=S1[k];
+    return `<div class="col ${O.place===k?'sel':''}" data-p1="${k}"><h2>${S.t}</h2><div class="desc">${S.d}</div>${row(party1(),{mp5:cfg,hgt:true})}<div class="edge-l" style="color:var(--gold)">More states</div>${row(edge1(),{mp5:cfg})}<div class="cap">${S.cap}</div></div>`;
+  }).join('');
+  const st=document.getElementById('s-state');
+  st.textContent=inRule()?'In the 5-second rule: regen is '+MP.c+' MP5':'Not casting: regen is '+MP.nc+' MP5';
+}
+function zoomBlock(look){
+  const m={...party2()[1],buffs:[],deb:[]};
+  const castTxt=OV.casting?`Casting <span style="color:#fff">Holy Light</span><span class="cb"><i></i></span>on Brumgar, ${OV.inc} incoming`:'Not casting';
+  return `<div class="zoomwrap"><div><div class="castbar">${castTxt}</div><div class="zoom2">${unit(m,{look,bare:true})}</div></div>
+   <div class="zlegend">Close-up &times;2 of Brumgar<br><i class="sw" style="background:${CC.Warrior}"></i>health (${Math.round(m.max*m.hp/100)} / ${m.max})<br><i class="sw" style="background:rgba(125,255,155,.6)"></i>incoming heal that fits${look==='T'?'<br><i class="sw" style="background:rgba(46,158,74,.9)"></i>overheal strip':look==='B'?'<br><i class="sw" style="background:repeating-linear-gradient(45deg,#b8ffc8 0 3px,#4cc070 3px 6px)"></i>overheal (outside)':look==='C'?'<br><i class="sw" style="background:repeating-linear-gradient(45deg,rgba(230,60,40,.9) 0 3px,rgba(120,20,10,.5) 3px 6px)"></i>overheal (wasted)':'<br><span style="color:#ff9a30">orange text</span> = overheal'}</div></div>`;
+}
+function draw2(){
+  const mineLook=O.showOver?O.overLook:'T';
+  let msg='';
+  if(!O.showPred)msg='<div class="off-msg">"Show incoming heal (prediction)" is off: no incoming bar, no overheal.</div>';
+  document.getElementById('mine2').innerHTML=msg+row(party2(),{look:mineLook,noRole:!O.showRole});
+  document.getElementById('cols2').innerHTML=['T','B','C','D'].map(k=>{
+    const S=S2[k];
+    return `<div class="col ${O.overLook===k?'sel':''}" data-p2="${k}"><h2>${S.t}</h2><div class="desc">${S.d}</div>${row(party2(),{look:k})}${zoomBlock(k)}<div class="cap">${S.cap}</div></div>`;
+  }).join('');
+  const mx=5000,hpv=Math.round(mx*OV.hp/100),miss=mx-hpv,over=OV.inc-miss;
+  document.getElementById('v-math').innerHTML=!OV.casting?'No heal being cast: nothing extra is drawn, in every look.':
+    OV.secret?'Values are secret: the addon can\'t subtract, so only the plain green incoming bar remains (drawn by the game). No strip, no text, in every look.':
+    `Brumgar ${hpv} / ${mx}, missing ${miss}. Heal ${OV.inc} &rarr; heals ${Math.min(OV.inc,miss)}, ${over>0?`overheal ${over} (strip ${Math.round(Math.max(2,Math.min(over/mx*INNER,INNER*.3)))} px of ${INNER}${over/mx>.3?', capped at 30 %':''})`:'no overheal'}.`;
+}
+function draw(){draw1();draw2();syncDeps()}
+
+function syncDeps(){
+  document.querySelectorAll('[data-dep]').forEach(el=>el.classList.toggle('dis',!O[el.dataset.dep]));
+  document.getElementById('wp-mp5').classList.toggle('grey',!O.showPower);
+  document.getElementById('wp-mp5sub').classList.toggle('grey',!O.mp5||!O.showPower);
+  document.getElementById('wp-look').classList.toggle('grey',!O.showOver||!O.showPred);
+  document.getElementById('wp-over').classList.toggle('grey',!O.showPred);
+}
+function sync(){
+  document.querySelectorAll('[data-k]').forEach(el=>{const v=O[el.dataset.k];if(el.type==='checkbox')el.checked=v;else if(el.type==='radio')el.checked=(el.value===v);else el.value=v});
+  document.querySelectorAll('[data-v]').forEach(el=>el.textContent=O[el.dataset.v]+' px');
+  document.getElementById('s-cast').checked=SIM.cast;
+  document.querySelectorAll('input[name=s-cls]').forEach(r=>r.checked=r.value===SIM.cls);
+  document.getElementById('v-cast').checked=OV.casting;
+  document.getElementById('v-hp').value=OV.hp;document.getElementById('v-hpv').textContent=OV.hp+'%';
+  document.getElementById('v-inc').value=OV.inc;document.getElementById('v-incv').textContent=OV.inc;
+  document.getElementById('v-secret').checked=OV.secret;
+}
+document.addEventListener('input',e=>{
+  const el=e.target,k=el.dataset.k;
+  if(k){O[k]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value;sync();draw();return}
+  if(el.id==='s-cast'){SIM.cast=el.checked;draw()}
+  if(el.name==='s-cls'){SIM.cls=el.value;draw()}
+  if(el.id==='v-cast'){OV.casting=el.checked}
+  if(el.id==='v-hp'){OV.hp=+el.value}
+  if(el.id==='v-inc'){OV.inc=+el.value}
+  if(el.id==='v-secret'){OV.secret=el.checked}
+  if(el.id&&el.id.startsWith('v-')){sync();draw2()}
+});
+document.addEventListener('click',e=>{
+  if(e.target.id==='s-once'){SIM.once=true;clearTimeout(onceTimer);draw1();onceTimer=setTimeout(()=>{SIM.once=false;draw1()},5000);return}
+  if(e.target.id==='v-reset'){OV={...OV0};sync();draw2();return}
+  if(e.target.closest('input,select,label,button'))return;
+  const u=e.target.closest('.ou');if(u){target=u.dataset.id;draw();return}
+  const c1=e.target.closest('[data-p1]');if(c1){O.place=c1.dataset.p1;sync();draw();return}
+  const c2=e.target.closest('[data-p2]');if(c2){O.overLook=c2.dataset.p2;sync();draw();return}
+});
+/* tooltip */
+const tip=document.getElementById('tip');
+function tipHtml(){
+  const r=inRule(), me=player();
+  return `<div class="t1">${me.n}</div><div class="g">(your click-casting lines, as today)</div>
+  <div class="h" style="margin-top:4px">Mana regeneration</div>
+  <div class="r"><span>Not casting:${r?'':'<span class="now">now</span>'}</span><span>${MP.nc} MP5</span></div>
+  <div class="r"><span>While casting:${r?'<span class="now">now</span>':''}</span><span>${MP.c} MP5</span></div>
+  <div class="r"><span>From gear:</span><span>${MP.gear}</span></div>
+  <div class="r"><span>From Spirit + buffs:</span><span>${MP.nc-MP.gear}</span></div>`;
+}
+document.addEventListener('mousemove',e=>{
+  const t=e.target.closest('[data-tip]');
+  if(!t){tip.style.display='none';return}
+  tip.innerHTML=tipHtml();tip.style.display='block';
+  const w=tip.offsetWidth,h=tip.offsetHeight;
+  let x=e.clientX+16,y=e.clientY+16;
+  if(x+w>innerWidth-4)x=e.clientX-w-12;
+  if(y+h>innerHeight-4)y=e.clientY-h-12;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+});
+sync();draw();
+const q=new URLSearchParams(location.search);
+const zq=+q.get('zoom');if(zq>0&&zq<=4)document.body.style.zoom=zq;
+if(q.get('demo')==='1'){O.mp5=true;SIM.cast=true;sync();draw()}
+</script>
+</body>
+</html>

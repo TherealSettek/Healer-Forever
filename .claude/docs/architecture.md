@@ -3,7 +3,7 @@
 ## Load order (HealerForever.toc)
 `Util/Util.lua` → `Util/RaidLayout.lua` → `Data/Classes.lua` → `Buffs/Presets.lua` → `ClickCast/Bindings.lua` → `Core.lua`
 → `Buffs/Roles.lua` → `Data/Spells.lua` → `Frames/Auras.xml` → `Frames/Auras.lua` → `Frames/UnitFrames.lua`
-→ `Frames/RaidStyle.lua` → `Frames/RaidFrames.lua` → `Frames/RaidPreview.lua` → `ClickCast/ClickCast.lua` → `Buffs/BuffButtons.lua`
+→ `Frames/Mp5.lua` → `Frames/RaidStyle.lua` → `Frames/RaidFrames.lua` → `Frames/RaidPreview.lua` → `ClickCast/ClickCast.lua` → `Buffs/BuffButtons.lua`
 → `Options/*` (Widgets, Window, Panes, RaidPane, MinimapPane, BuffPresetsPane, SpellsPane, BindingsPane, CopyWindow, Report,
 Perf, ContactPane, Slash) → `Minimap/MinimapButton.lua` → `Minimap/MinimapPins.lua`. `Bindings.xml` is auto-loaded by the client
 and isn't listed in the TOC. Adding or removing a TOC file needs a full game restart, not just `/reload`.
@@ -24,7 +24,8 @@ directly. The namespace is `local ADDON_NAME, ns = ...`.
 | `ClickCast/Bindings.lua` | Binding keys `"<mods>|<button>"` (mods ordered alt,ctrl,meta,shift). Builds strict macros (BuildMacroText, BuildResOnlyMacro, BuildTargetMacro), attributes, override keys. `EXAMPLE_PALADIN` |
 | `ClickCast/ClickCast.lua` | Applies bindings to the unit buttons: plain secure attributes, the **Cmd swap state driver** (`[mod:meta]`), and hover override bindings via SecureHandlerWrapScript |
 | `Core.lua` | DEFAULTS, error capture (LogError/Safe/Wrap/NewFrame/SecureHook), event dispatch, AfterCombat queue, sanitize, migrations, buildDB, BuildSaveTable (sparse save), AddonVersion, ns.Exists/ns.InGroup/ns.InCombat, SpellKnown |
-| `Frames/UnitFrames.lua` | Party frames (SecureUnitButtonTemplate), layout (horizontal/vertical, pets), bar borders, health/power/prediction, range states (badge style), target glow, aggro border + optional threat strip (`RefreshThreatStrip`, last readable level in a side table, colours from `GetThreatStatusColor` at load), dead/ghost/offline, tooltip, `/hf debug click` |
+| `Frames/UnitFrames.lua` | Party frames (SecureUnitButtonTemplate), layout (horizontal/vertical, pets), bar borders, health/power/prediction, range states (badge style), target glow, incoming heal / overheal (readable maths and text, or colours only via mirrored reverse-fill bars when secret; `/hf debug heal`), aggro border + optional threat strip (`RefreshThreatStrip`, last readable level in a side table, colours from `GetThreatStatusColor` at load), dead/ghost/offline, tooltip, `/hf debug click` |
+| `Frames/Mp5.lua` | `ns.Mp5`: MP5 ("142 mp5", right) and current mana (left) on the player's own party mana bar, the 5-second-rule gold sweep (OnUpdate only while the 5 s run), gear MP5 scan, tooltip breakdown lines, `/hf debug regen`. Last readable values kept when secret |
 | `Frames/Auras.lua` | Aura enumeration (secret-safe fallback chain), buff and debuff zones, icons with timers, per-icon tooltips, `/hf debug auras` |
 | `Options/*` | Options window (Window, Widgets, Panes, BuffPresetsPane, SpellsPane, BindingsPane, MinimapPane), slash commands (Slash.lua) |
 | `Minimap/MinimapButton.lua` | Gold-ring button with heal icon, status dot (missing buffs), lock badge, preset initial, tooltip, drag along the rim |

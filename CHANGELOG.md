@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0
+
+- New option "Show my MP5 on my mana bar" (Options > Frames & Bars, off by default): your own mana regen (mana per
+  5 seconds) shows on the right of your mana bar. After you cast a spell that costs mana a thin gold line runs along the top of the bar
+  for 5 seconds; during it the number shows your (lower) regen while casting, then goes back. Hover your own frame to
+  see the breakdown: not casting, while casting, from gear, from Spirit + buffs.
+- New option "Show my current mana on my mana bar" (off by default): your current mana on the left of your mana bar.
+- Both only show on your own frame and only when you use mana (a druid in bear or cat form shows nothing). While
+  either is on, every power bar in the party frames gets a bit taller so the text fits and the frames stay lined up.
+  With both off the frames look exactly as before.
+- The incoming heal and overheal colours on the party frames now also work in combat: light green = heal on the way,
+  a dark green strip at the right end of the bar = overheal (at most 30 % of the bar), same look as before. The
+  "+500 (1500 over)" numbers still show out of combat only.
+- The X button of the `/hf copy` window closes it again.
+
 ## 0.12.1
 
 - New characters now start with empty buff presets and click-casting. Before, a new character could get the buff

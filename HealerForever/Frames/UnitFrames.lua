@@ -22,6 +22,10 @@ local MEMBER_UNITS = { "player", "party1", "party2", "party3", "party4" }
 local PET_UNITS = { player = "pet", party1 = "partypet1", party2 = "partypet2", party3 = "partypet3", party4 = "partypet4" }
 local Util = ns.Util
 local POWER_HEIGHT = 6
+-- Power bar height while "Show my MP5" or "Show my current mana" is on: room for a size 9 outlined text. Every member's
+-- power bar gets it (rage and energy too) so the frames line up; with both options off the bar stays POWER_HEIGHT.
+local POWER_TEXT_HEIGHT = 12
+UF.POWER_HEIGHT, UF.POWER_TEXT_HEIGHT = POWER_HEIGHT, POWER_TEXT_HEIGHT
 local PET_VERTICAL_WIDTH = 90
 local RED = { r = 1, g = 0.13, b = 0.13 }
 local TARGET_GLOW = { r = 1, g = 0.95, b = 0.6 }
@@ -205,45 +209,242 @@ function UF:UpdateHealthText(button)
     end
 end
 
+-- Incoming heals and overheal ("Today" look: light green incoming bar, dark green strip at the right end of the bar,
+-- at most 30 % of it, "+500 (1500 over)" bottom right). Two paths:
+--   readable (health, max health and the incoming amount all readable): the original Lua maths and text, unchanged;
+--   secret (in combat on the real client): colours only, no Lua arithmetic at all. The strip is drawn by mirrored
+--     reverse-fill status bars the game positions itself; a 2 px marker shows while a second calculator (clamped to
+--     the missing health) says the heal is "clamped", i.e. something is over. No numbers (the text stays empty, as
+--     before). The secret widgets are created with each member button (out of combat: nothing may be created in
+--     combat), hidden, and sized by the layout; the readable path never shows them.
+local CLAMP_MISSING, CLAMP_MAXIMUM = 0, 1            -- Enum.UnitIncomingHealClampMode fallbacks (API docs)
+-- per member button: inner health width from the layout, and the last drawing path ("readable" | "secret" | "none" |
+-- "off"). Side tables, so nothing new is written on the buttons (the party golden snapshot reads their fields).
+local predWidth = setmetatable({}, { __mode = "k" })
+local predPath = setmetatable({}, { __mode = "k" })
+UF.predWidth, UF.predPath = predWidth, predPath
+local OVERHEAL_CAP = 0.3
+local OVERHEAL_COLOR = { 0.18, 0.62, 0.29, 0.7 }
+local calcEff
+
+local function enumValue(group, name, fallback)
+    local e = Enum and Enum[group]
+    local v = e and e[name]
+    if type(v) == "number" then return v end
+    return fallback
+end
+
+-- Sets every calculator mode explicitly (the defaults are not documented). clampMode = incoming heal clamp.
+local function configureCalc(c, clampMode)
+    local function set(method, value)
+        local fn = c[method]
+        if type(fn) == "function" then pcall(fn, c, value) end
+    end
+    set("SetIncomingHealClampMode", clampMode)
+    set("SetIncomingHealOverflowPercent", 1.0)
+    set("SetHealAbsorbMode", enumValue("UnitHealAbsorbMode", "ReducedByIncomingHeals", 0))
+    set("SetHealAbsorbClampMode", enumValue("UnitHealAbsorbClampMode", "CurrentHealth", 0))
+    set("SetDamageAbsorbClampMode", enumValue("UnitDamageAbsorbClampMode", "MaximumHealth", 2))
+    set("SetMaximumHealthMode", enumValue("UnitMaximumHealthMode", "Default", 0))
+    return c
+end
+
+local function newCalc(clampMode)
+    local ok, c = pcall(CreateUnitHealPredictionCalculator)
+    if not ok or c == nil then return nil end
+    return configureCalc(c, clampMode)
+end
+
+-- Whole incoming heal (clamped to max health only): feeds the light green bar and the strip. nil = nothing known.
+local function rawIncoming(unit)
+    if CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction then
+        if calc == nil then calc = newCalc(enumValue("UnitIncomingHealClampMode", "MaximumHealth", CLAMP_MAXIMUM)) or false end
+        if calc then
+            local ok = pcall(UnitGetDetailedHealPrediction, unit, nil, calc)
+            if ok then
+                local okGet, amount = pcall(calc.GetIncomingHeals, calc)
+                if okGet and (issecret(amount) or amount ~= nil) then return amount end
+                if calc.GetTotalIncomingHeals then
+                    okGet, amount = pcall(calc.GetTotalIncomingHeals, calc)
+                    if okGet and (issecret(amount) or amount ~= nil) then return amount end
+                end
+            end
+        end
+    end
+    if UnitGetIncomingHeals then
+        local ok, amount = pcall(UnitGetIncomingHeals, unit)
+        if ok then return amount end
+    end
+    return nil
+end
+
+-- Effective heal (clamped to the missing health, "player" as the healer) and whether anything is over: eff, clamped.
+-- Only "clamped" is used for drawing (the marker); eff is shown by /hf debug heal.
+local function effectiveIncoming(unit)
+    if not (CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction) then return nil, nil end
+    if calcEff == nil then calcEff = newCalc(enumValue("UnitIncomingHealClampMode", "MissingHealth", CLAMP_MISSING)) or false end
+    if not calcEff then return nil, nil end
+    if not pcall(UnitGetDetailedHealPrediction, unit, "player", calcEff) then return nil, nil end
+    local ok, eff, _, _, clamped = pcall(calcEff.GetIncomingHeals, calcEff)
+    if not ok then return nil, nil end
+    return eff, clamped
+end
+UF.RawIncoming, UF.EffectiveIncoming = rawIncoming, effectiveIncoming
+
+-- The secret-path widgets, created with each member button. Plain non-secure children of the health
+-- bar: allowed in combat, never take the mouse. W = the health bar's inner width from the layout (UF.predWidth).
+local function ensureSecretPrediction(button)
+    if button.predHelper then return end
+    local health = button.health
+    local W = predWidth[button] or 1
+    local helper = ns.NewFrame("StatusBar", nil, health)        -- H: invisible mirror of the health bar to its right
+    helper:SetStatusBarTexture(WHITE)
+    helper:SetStatusBarColor(0, 0, 0, 0)
+    helper:SetReverseFill(true)
+    helper:SetPoint("TOPLEFT", health, "TOPRIGHT", 0, 0)
+    helper:SetPoint("BOTTOMLEFT", health, "BOTTOMRIGHT", 0, 0)
+    helper:SetWidth(W)
+    local clip = ns.NewFrame("Frame", nil, health)              -- C: the 30 % cap at the right end
+    clip:SetClipsChildren(true)
+    clip:SetPoint("TOPRIGHT", health, "TOPRIGHT", 0, 0)
+    clip:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 0, 0)
+    clip:SetWidth(W * OVERHEAL_CAP)
+    clip:SetFrameLevel(button.pred:GetFrameLevel() + 1)
+    local strip = ns.NewFrame("StatusBar", nil, clip)           -- D: the incoming heal ending where the missing health ends
+    strip:SetStatusBarTexture(WHITE)
+    strip:SetStatusBarColor(OVERHEAL_COLOR[1], OVERHEAL_COLOR[2], OVERHEAL_COLOR[3], OVERHEAL_COLOR[4])
+    strip:SetReverseFill(true)
+    strip:SetWidth(W)
+    local edge = helper:GetStatusBarTexture()
+    strip:SetPoint("TOPRIGHT", edge, "TOPLEFT", 0, 0)
+    strip:SetPoint("BOTTOMRIGHT", edge, "BOTTOMLEFT", 0, 0)
+    strip:SetFrameLevel(button.pred:GetFrameLevel() + 1)
+    local marker = clip:CreateTexture(nil, "OVERLAY")           -- 2 px at the right end while anything is over
+    marker:SetTexture(WHITE)
+    marker:SetVertexColor(OVERHEAL_COLOR[1], OVERHEAL_COLOR[2], OVERHEAL_COLOR[3], OVERHEAL_COLOR[4])
+    marker:SetPoint("TOPRIGHT", clip, "TOPRIGHT", 0, 0)
+    marker:SetPoint("BOTTOMRIGHT", clip, "BOTTOMRIGHT", 0, 0)
+    marker:SetWidth(2)
+    marker:SetAlpha(0)
+    clip:Hide()
+    button.predHelper, button.overClip, button.overStrip, button.overMarker = helper, clip, strip, marker
+end
+
+-- Re-sizes the secret widgets to the layout's width (StyleButton, out of combat).
+local function sizeSecretPrediction(button, W)
+    if not button.predHelper then return end
+    button.predHelper:SetWidth(W)
+    button.overClip:SetWidth(W * OVERHEAL_CAP)
+    button.overStrip:SetWidth(W)
+end
+UF.SizeSecretPrediction = sizeSecretPrediction
+
+local function hideSecretPrediction(button)
+    if not button.predHelper then return end
+    button.overClip:Hide()
+end
+
+local function setAlphaFrom(region, bool, ifTrue, ifFalse)
+    if not pcall(region.SetAlphaFromBoolean, region, bool, ifTrue, ifFalse) then
+        if not issecret(bool) then region:SetAlpha(bool and ifTrue or ifFalse) else region:SetAlpha(ifFalse) end
+    end
+end
+
+-- Secret path: the strip only (colours), without any Lua arithmetic, comparison or formatting of secrets.
+local function updateSecretPrediction(button, unit, raw)
+    ensureSecretPrediction(button)
+    button.overheal:Hide()
+    button.incomingText:SetText("")
+    if not ns.db.frames.showOverheal then
+        button.overClip:Hide()
+        return
+    end
+    local mx, hp = UnitHealthMax(unit), UnitHealth(unit)
+    pcall(button.predHelper.SetMinMaxValues, button.predHelper, 0, mx)
+    pcall(button.predHelper.SetValue, button.predHelper, hp)
+    pcall(button.overStrip.SetMinMaxValues, button.overStrip, 0, mx)
+    pcall(button.overStrip.SetValue, button.overStrip, raw)
+    local _, clamped = effectiveIncoming(unit)
+    if clamped ~= nil then setAlphaFrom(button.overMarker, clamped, 1, 0) else button.overMarker:SetAlpha(0) end
+    button.overClip:Show()
+end
+
 function UF:UpdatePrediction(button)
     local unit = button.unit
     local bar = button.pred
-    if button.isPet or not ns.db.frames.showPrediction or button.state ~= "alive" then
+    local f = ns.db.frames
+    if button.isPet or not f.showPrediction or button.state ~= "alive" then
         bar:Hide()
         button.overheal:Hide()
         button.incomingText:SetText("")
+        hideSecretPrediction(button)
+        predPath[button] = "off"
         return
     end
-    local amount
-    if CreateUnitHealPredictionCalculator and UnitGetDetailedHealPrediction then
-        calc = calc or CreateUnitHealPredictionCalculator()
-        UnitGetDetailedHealPrediction(unit, nil, calc)
-        amount = calc:GetIncomingHeals()
-    elseif UnitGetIncomingHeals then
-        amount = UnitGetIncomingHeals(unit)
-    end
+    local amount = rawIncoming(unit)
     if not issecret(amount) and amount == nil then
         bar:Hide()
+        button.overheal:Hide()
+        button.incomingText:SetText("")
+        hideSecretPrediction(button)
+        predPath[button] = "none"
         return
     end
     bar:SetMinMaxValues(0, UnitHealthMax(unit))
     bar:SetValue(amount)
     bar:Show()
 
+    local hp, mx = UnitHealth(unit), UnitHealthMax(unit)
+    if issecret(amount) or issecret(hp) or issecret(mx) then
+        predPath[button] = "secret"
+        updateSecretPrediction(button, unit, amount)
+        return
+    end
+    predPath[button] = "readable"
+    hideSecretPrediction(button)
     button.overheal:Hide()
     button.incomingText:SetText("")
-    if not issecret(amount) and amount > 0 then
-        local hp, mx = UnitHealth(unit), UnitHealthMax(unit)
-        if not issecret(hp) and not issecret(mx) and mx > 0 then
-            local missing = mx - hp
-            local over = amount - missing
-            button.incomingText:SetFormattedText("+%d", min(amount, missing))
-            if ns.db.frames.showOverheal and over > 0 then
-                local w = button.health:GetWidth()
-                button.overheal:SetWidth(max(2, min(over / mx * w, w * 0.3)))
-                button.overheal:Show()
-                button.incomingText:SetFormattedText("+%d (%d over)", min(amount, missing), over)
+    if amount > 0 and mx > 0 then
+        local missing = mx - hp
+        local over = amount - missing
+        button.incomingText:SetFormattedText("+%d", min(amount, missing))
+        if f.showOverheal and over > 0 then
+            local w = button.health:GetWidth()
+            button.overheal:SetWidth(max(2, min(over / mx * w, w * OVERHEAL_CAP)))
+            button.overheal:Show()
+            button.incomingText:SetFormattedText("+%d (%d over)", min(amount, missing), over)
+        end
+    end
+end
+
+-- /hf debug heal: what the game returns per member (or the hovered one) and which drawing path is used.
+function UF:DebugHeal()
+    local function show(v)
+        if issecret(v) then return "SECRET" end
+        if v == nil then return "nil" end
+        return tostring(v)
+    end
+    local f = ns.db.frames
+    ns:Print("heal debug (combat: " .. tostring(ns.InCombat()) .. ", prediction " .. tostring(f.showPrediction) .. ", overheal "
+        .. tostring(f.showOverheal) .. ")")
+    local list = {}
+    if UF.hovered and not UF.hovered.isPet then list[1] = UF.hovered else
+        for _, unit in ipairs(MEMBER_UNITS) do list[#list + 1] = UF.byUnit[unit] end
+    end
+    for _, button in ipairs(list) do
+        if button and ns.Exists(button.unit) then
+            local unit = button.unit
+            local hp, mx = UnitHealth(unit), UnitHealthMax(unit)
+            local raw = rawIncoming(unit)
+            local eff, clamped = effectiveIncoming(unit)
+            local strip
+            if predPath[button] == "secret" then
+                strip = button.overClip and button.overClip:IsShown() and "secret strip shown (width drawn by the game)" or "secret strip hidden"
+            else
+                strip = button.overheal:IsShown() and "strip shown" or "strip hidden"
             end
+            ns:Print(string.format("  %s: path=%s hp=%s max=%s raw=%s eff=%s clamped=%s %s", unit, tostring(predPath[button]),
+                show(hp), show(mx), show(raw), show(eff), show(clamped), strip))
         end
     end
 end
@@ -349,6 +550,8 @@ function UF:UpdateState(button)
         button.pred:Hide()
         button.overheal:Hide()
         button.incomingText:SetText("")
+        hideSecretPrediction(button)   -- no stale dark strip / marker on a dead or offline frame
+        predPath[button] = "off"
         UF:UpdateHealthText(button)
     end
 end
@@ -758,11 +961,13 @@ local function createButton(unit, ownerUnit, isPet, index)
     pred:Hide()
     button.pred = pred
 
-    local overheal = health:CreateTexture(nil, "OVERLAY")
+    -- on the incoming bar (OVERLAY), so the dark strip is drawn ABOVE the light green fill, like the secret-path strip
+    -- (overClip sits one level above pred): the overheal looks the same in and out of combat
+    local overheal = pred:CreateTexture(nil, "OVERLAY")
     overheal:SetTexture(WHITE)
     overheal:SetVertexColor(0.18, 0.62, 0.29, 0.7)
-    overheal:SetPoint("TOPRIGHT")
-    overheal:SetPoint("BOTTOMRIGHT")
+    overheal:SetPoint("TOPRIGHT", health, "TOPRIGHT", 0, 0)
+    overheal:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 0, 0)
     overheal:Hide()
     button.overheal = overheal
 
@@ -821,6 +1026,7 @@ local function createButton(unit, ownerUnit, isPet, index)
         bg:SetAllPoints()
         bg:SetTexture(WHITE)
         bg:SetVertexColor(0.07, 0.07, 0.07, 1)
+        ensureSecretPrediction(button)   -- hidden overheal strip for secret values (sized in StyleButton)
         ns.Auras.Create(button)
     else
         button.auraRow = ns.NewFrame("Frame", nil, button)
@@ -990,12 +1196,20 @@ local function placeThreatStrip(button, spec, innerW)
     strip:SetSize(innerW + o * 2 - 2, h)
 end
 
+-- Height of every member's power bar: 0 (hidden), POWER_HEIGHT, or POWER_TEXT_HEIGHT while an own-mana-bar text
+-- option (MP5 / current mana, Frames/Mp5.lua) is on.
+function UF.PowerHeight(f)
+    if not f.showPower then return 0 end
+    if f.showMp5 or f.showManaText then return POWER_TEXT_HEIGHT end
+    return POWER_HEIGHT
+end
+
 local function metrics()
     local f = ns.db.frames
     local border = Util.NormalizeBorder(f.border)
     local spec = Util.BorderSpec(border.style, border.width)
     local margin = spec.outset + PAD_MIN + 1
-    local powerH = f.showPower and POWER_HEIGHT or 0
+    local powerH = UF.PowerHeight(f)
     local threatH = UF.ThreatReserve(f, spec)
     local frameH = margin * 2 + f.height + powerH + threatH
     local petH = margin * 2 + max(12, floor(f.height * 0.55))
@@ -1081,6 +1295,10 @@ function UF:StyleButton(button, ctx)
         button.threatEdge:Hide()
     end
     button.pred:SetWidth(innerW)
+    if not pet then
+        predWidth[button] = innerW
+        sizeSecretPrediction(button, innerW)
+    end
     styleBorder(button, button.health, spec)
     if button.power then
         button.power:ClearAllPoints()
@@ -1229,6 +1447,7 @@ function UF:Layout(silent)
         end
     end
     UF.threatReserved = threatH > 0 or nil
+    UF.powerTextReserved = powerH >= POWER_TEXT_HEIGHT or nil
     UF:ApplyPoint()
     UF:ApplyLock()
     UF:UpdateEverything()
@@ -1416,6 +1635,7 @@ function UF:ShowTooltip(button)
     local resSpell = ns.PlayerRes and ns.PlayerRes()
     local deadRes = resSpell and ns.db.resurrectOnClick and not button.isPet
         and button.state and button.state ~= "alive" and button.state ~= "offline"
+    if unit == "player" and not button.isPet and ns.Mp5 then ns.Mp5.AppendTooltip(GameTooltip, button) end
     if ns.db.auras.tooltipDebuffs then ns.Auras.AppendTooltip(GameTooltip, unit, true) end
     if ns.db.auras.tooltipBuffs then ns.Auras.AppendTooltip(GameTooltip, unit, false) end
     GameTooltip:AddLine("Click-casting: " .. ns.Bindings.DisplayLabel(mod, ns.IsMac()), 1, 0.82, 0)
