@@ -196,7 +196,46 @@ Options:RegisterPane("frames", "Frames & Bars", 5, function(pane)
         rowY = rowY - 24
         return c
     end
-    check("Show mana / rage / energy bar", function() return ns.db.frames.showPower end, setFrames("showPower"))
+    -- dependent options sit indented under their parent checkbox and are greyed out while it is off
+    local subsOf = {}
+    local function parentCheck(label, key)
+        subsOf[key] = {}
+        return check(label, function() return ns.db.frames[key] end, function(v)
+            ns.db.frames[key] = v
+            ns:Changed("frames")
+            for _, c in ipairs(subsOf[key]) do c:Refresh() end
+        end)
+    end
+    local function subCheck(label, key, parentKey)
+        parentKey = parentKey or "showPower"
+        local c = check(label, function() return ns.db.frames[key] end, setFrames(key))
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", 20, rowY + 24)
+        local baseRefresh = c.Refresh
+        function c:Refresh()
+            baseRefresh(self)
+            local on = ns.db.frames[parentKey] and true or false
+            if self.SetEnabled then self:SetEnabled(on) end
+            if self.label then
+                local col = on and 1 or 0.5
+                self.label:SetTextColor(col, col, col)
+            end
+        end
+        c:Refresh()
+        local list = subsOf[parentKey]
+        list[#list + 1] = c
+        return c
+    end
+    parentCheck("Show mana / rage / energy bar", "showPower")
+    local mp5Check = subCheck("Show my MP5 on my mana bar", "showMp5")
+    mp5Check:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Show my MP5 on my mana bar")
+        GameTooltip:AddLine("Your own mana regen (mana per 5 sec) from Spirit, gear and buffs. The gold line shows the 5 seconds after you spend mana, when regen is lower.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    mp5Check:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    subCheck("Show my current mana on my mana bar", "showManaText")
     check("Show role icons on frames", function() return ns.db.frames.showRoleIcon end, setFrames("showRoleIcon"))
     check("Show incoming heal (prediction)", function() return ns.db.frames.showPrediction end, setFrames("showPrediction"))
     check("Show overheal", function() return ns.db.frames.showOverheal end, setFrames("showOverheal"))

@@ -85,5 +85,7 @@ Options:RegisterPane("help", "Help & Contact", 8, function(outer)
         "- Settings are saved on /reload or logout.",
         "- Casts never fall back to you: a click on a member only ever targets that member.",
         "- Threat bar (Frames & Bars): yellow = about to pull aggro, orange = tank losing aggro, red = has aggro.",
+        "- Incoming heals: light green = heal on the way, dark green at the bar end = overheal (also in combat).",
+        "- MP5 (Frames & Bars): your own mana regen on your mana bar; gold line = 5-second rule after a cast.",
     }, "\n"), quick)
 end)

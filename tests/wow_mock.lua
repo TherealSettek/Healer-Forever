@@ -157,11 +157,15 @@ local function newFrame(kind, name, parent, template)
     if kind == "AuraContainer" and M.AnchorFlowAxis and M.setupContainer then M.setupContainer(f) end
     -- the real BasicFrameTemplateWithInset (and friends) create a close button child: f.CloseButton plus the global
     -- <name>CloseButton. Its default click mimics the template: onCloseCallback if set, else HideUIPanel(frame).
-    -- UIPanelCloseButton: its default click hides the parent
+    -- UIPanelCloseButton: like the client's UIPanelCloseButton_OnClick, the default click calls the parent's
+    -- onCloseCallback(button) if set, else HideUIPanel(parent) - which does nothing for a window that is not a
+    -- registered UI panel (the mock's HideUIPanel is a no-op), so an addon window must close itself.
     if type(template) == "string" and template:find("UIPanelCloseButton") then
         rawget(f, "__s").scripts.OnClick = function(btn)
             local p = rawget(btn, "__s").parent
-            if p and p.Hide then p:Hide() end
+            if not p then return end
+            if p.onCloseCallback then p.onCloseCallback(btn)
+            elseif rawget(_G, "HideUIPanel") then _G.HideUIPanel(p) end
         end
     end
     if type(template) == "string" and (template:find("BasicFrameTemplate") or template:find("UIPanelDialogTemplate")) then
@@ -266,6 +270,8 @@ function FRAME.SetPropagateMouseMotion(self, b) track(self, "SetPropagateMouseMo
 function FRAME.IsMouseEnabled(self) return rawget(self, "__s").mouse == true end
 function FRAME.SetFrameLevel(self, l) rawget(self, "__s").level = l end
 -- clipping (raid text frame): recorded so tests can check which frame clips its children
+function FRAME.SetReverseFill(self, b) track(self, "SetReverseFill", b); rawget(self, "__s").reverseFill = b and true or false end
+function FRAME.GetReverseFill(self) return rawget(self, "__s").reverseFill == true end
 function FRAME.SetClipsChildren(self, b) rawget(self, "__s").clipsChildren = b and true or false end
 function FRAME.DoesClipChildren(self) return rawget(self, "__s").clipsChildren == true end
 function FRAME.GetFrameLevel(self)
@@ -290,10 +296,30 @@ function FRAME.HookScript(self, ev, fn)
     h[ev] = h[ev] or {}
     table.insert(h[ev], fn)
 end
-function FRAME.RegisterEvent(self, ev) track(self, "RegisterEvent", ev); rawget(self, "__s").events[ev] = true end
-function FRAME.RegisterUnitEvent(self, ev, ...) track(self, "RegisterUnitEvent", ev, ...); rawget(self, "__s").events[ev] = true end
-function FRAME.UnregisterEvent(self, ev) track(self, "UnregisterEvent", ev); rawget(self, "__s").events[ev] = nil end
-function FRAME.UnregisterAllEvents(self) rawget(self, "__s").events = {} end
+-- RegisterUnitEvent(event, unit1, unit2) delivers the event only for those units, like the client (s.unitFilter);
+-- a plain RegisterEvent or UnregisterEvent clears the filter.
+function FRAME.RegisterEvent(self, ev)
+    track(self, "RegisterEvent", ev)
+    local s = rawget(self, "__s")
+    s.events[ev] = true
+    if s.unitFilter then s.unitFilter[ev] = nil end
+end
+function FRAME.RegisterUnitEvent(self, ev, ...)
+    track(self, "RegisterUnitEvent", ev, ...)
+    local s = rawget(self, "__s")
+    s.events[ev] = true
+    local units = {}
+    for i = 1, select("#", ...) do local u = select(i, ...); if type(u) == "string" then units[u] = true end end
+    s.unitFilter = s.unitFilter or {}
+    s.unitFilter[ev] = next(units) and units or nil
+end
+function FRAME.UnregisterEvent(self, ev)
+    track(self, "UnregisterEvent", ev)
+    local s = rawget(self, "__s")
+    s.events[ev] = nil
+    if s.unitFilter then s.unitFilter[ev] = nil end
+end
+function FRAME.UnregisterAllEvents(self) local s = rawget(self, "__s"); s.events = {}; s.unitFilter = nil end
 function FRAME.IsEventRegistered(self, ev) return rawget(self, "__s").events[ev] == true end
 function FRAME.SetPoint(self, ...)
     track(self, "SetPoint", ...)
@@ -360,6 +386,24 @@ function FRAME.SetHeight(self, h) track(self, "SetHeight", h); rawget(self, "__s
 function FRAME.SetWordWrap(self, on) track(self, "SetWordWrap", on); rawget(self, "__s").wordWrap = on and true or false end
 function FRAME.GetWordWrap(self) local w = rawget(self, "__s").wordWrap; if w == nil then return true end return w end
 function FRAME.GetWidth(self) return rawget(self, "__s").w or 100 end
+-- Enable state (CheckButton / Button:SetEnabled, Enable, Disable). A frame is enabled until told otherwise, like the client.
+function FRAME.SetEnabled(self, b) track(self, "SetEnabled", b); rawget(self, "__s").enabled = b and true or false end
+function FRAME.Enable(self) track(self, "Enable"); rawget(self, "__s").enabled = true end
+function FRAME.Disable(self) track(self, "Disable"); rawget(self, "__s").enabled = false end
+function FRAME.IsEnabled(self) return rawget(self, "__s").enabled ~= false end
+-- Font metrics. Default: every string is 50 px wide (old behaviour). With S.charWidth = n (px per character) the width
+-- follows the current text, so layout code that shortens a text and measures again sees the change. A secret text
+-- measures as a secret number (the client cannot tell the addon how wide a secret is).
+function FRAME.GetStringWidth(self)
+    if M.state.secretStringWidth then return M.newSecret() end   -- S.secretStringWidth: no width is readable
+    local cw = M.state.charWidth
+    if cw == nil then return 50 end
+    local t = rawget(self, "__s").text
+    if M.isSecret(t) then return M.newSecret() end
+    if type(t) == "number" then t = tostring(t) end
+    if type(t) ~= "string" then return 0 end
+    return #t * cw
+end
 function FRAME.GetHeight(self) return rawget(self, "__s").h or 20 end
 function FRAME.SetAlphaFromBoolean(self, cond, a, b)
     track(self, "SetAlphaFromBoolean", cond, a, b)
@@ -407,7 +451,8 @@ function M.fire(event, ...)
     if event == "UNIT_AURA" and M.refreshContainers then M.refreshContainers() end
     for _, f in ipairs(M.frames) do
         local s = rawget(f, "__s")
-        if s.events[event] then
+        local filter = s.unitFilter and s.unitFilter[event]
+        if s.events[event] and (not filter or filter[(...)] == true) then
             local fn = s.scripts.OnEvent
             if fn then callProtected(event .. " -> " .. tostring(s.name or s.kind), fn, f, event, ...) end
             for _, h in ipairs(s.hooks.OnEvent or {}) do
@@ -850,6 +895,7 @@ function M.resetState()
             party2 = { name = "Wizard", class = "MAGE", health = 400, maxHealth = 700, power = 300, maxPower = 700, powerType = 0, role = "DAMAGER" },
             party3 = { name = "Priestess", class = "PRIEST", health = 700, maxHealth = 700, power = 300, maxPower = 700, powerType = 0, role = "HEALER" },
         },
+        manaRegen = { 28.4, 8.6 },   -- GetManaRegen per second: 142 / 43 MP5
         auras = {},   -- unit -> array of aura tables (spellId,name,icon,duration,expirationTime,applications,...)
         dead = {}, offline = {}, outOfRange = {},
     }
@@ -1214,9 +1260,12 @@ local function buildGlobals()
     g("UnitHealthMax", function(unit) local x = u(unit); if not x then return 0 end return numOrSecret(x.maxHealth) end)
     g("UnitPower", function(unit) local x = u(unit); if not x then return 0 end return numOrSecret(x.power) end)
     g("UnitPowerMax", function(unit) local x = u(unit); if not x then return 0 end return numOrSecret(x.maxPower) end)
+    -- S.secretPowerType (or S.secretAll) answers secrets; S.powerTypeError raises
     g("UnitPowerType", function(unit) local x = u(unit); local t = x and x.powerType or 0
+        if S.powerTypeError then error("UnitPowerType failed") end
+        if S.secretPowerType or S.secretAll then return M.newSecret(), M.newSecret() end
         return t, ({ [0] = "MANA", [1] = "RAGE", [2] = "FOCUS", [3] = "ENERGY" })[t] or "MANA" end)
-    g("UnitGetIncomingHeals", function() return numOrSecret(0) end)
+    g("UnitGetIncomingHeals", function(unit) return numOrSecret(S.incoming and S.incoming[unit] or 0) end)   -- S.incoming[unit]
     g("UnitGetTotalAbsorbs", function() return numOrSecret(0) end)
     g("UnitGetTotalHealAbsorbs", function() return numOrSecret(0) end)
     g("UnitIsDeadOrGhost", function(unit) if S.secretAll then return M.newSecret() end return S.dead[unit] == true or (S.ghost and S.ghost[unit] == true) end)
@@ -1339,7 +1388,33 @@ local function buildGlobals()
         return { name = name, iconID = 134400, spellID = id, originalIconID = 134400,
             castTime = 0, minRange = 0, maxRange = 40 }
     end
+    -- Spell power costs (Frames/Mp5.lua cast trigger). S.spellCosts[id] = array of { type =, name =, cost =, minCost =,
+    -- costPercent = } (a fresh copy per call); an id not listed costs 100 mana. S.spellCostSecret (or S.secretAll) answers
+    -- a secret table, S.spellCostError raises; M.spellCostCalls counts the calls. GetSpellPowerCost (global) is the same
+    -- function, installed only by tests that need the old global.
+    M.spellCostCalls = 0
+    local function spellPowerCost(id)
+        M.spellCostCalls = M.spellCostCalls + 1
+        if S.spellCostError then error("GetSpellPowerCost failed") end
+        if S.spellCostSecret or S.secretAll then return M.newSecretTable() end
+        local list = S.spellCosts and S.spellCosts[id]
+        if list == nil then return { { type = 0, name = "MANA", cost = 100, minCost = 100 } } end
+        if type(list) ~= "table" or M.isSecret(list) then return list end
+        local out = {}
+        for i, e in ipairs(list) do
+            if type(e) == "table" and not M.isSecret(e) then
+                local c = {}
+                for k, v in pairs(e) do c[k] = v end
+                out[i] = c
+            else
+                out[i] = e
+            end
+        end
+        return out
+    end
+    M.spellPowerCost = spellPowerCost
     g("C_Spell", {
+        GetSpellPowerCost = spellPowerCost,
         GetSpellInfo = spellInfo,
         GetSpellTexture = function() return 134400 end,
         IsSpellPassive = function(id) return S.passives and S.passives[id] or false end,
@@ -1544,7 +1619,36 @@ local function buildGlobals()
     g("C_PartyInfo", { LeaveParty = function() end })
     g("C_CVar", { GetCVar = function() return "0" end, SetCVar = function() end })
     g("GetCVar", function() return "0" end); g("SetCVar", function() end)
-    g("C_ChatInfo", {}); g("C_Item", {})
+    g("C_ChatInfo", {})
+    -- Mana regen and gear (Frames/Mp5.lua). S.manaRegen = { base, casting } mana per SECOND (nil = the API answers nil);
+    -- S.manaRegenSecret / S.secretAll answer secrets, S.manaRegenError raises. M.manaRegenCalls counts the reads.
+    -- S.inventory[slot] = item link (nil = empty slot), S.inventorySecret = secret links, S.inventoryError raises.
+    -- S.itemStats[link] = stats table (nil = item not cached yet), S.itemStatsSecret = a secret table, S.itemStatsError raises.
+    M.manaRegenCalls = 0
+    g("GetManaRegen", function()
+        M.manaRegenCalls = M.manaRegenCalls + 1
+        if S.manaRegenError then error("GetManaRegen failed") end
+        if S.manaRegenSecret or S.secretAll then return M.newSecret(), M.newSecret() end
+        local r = S.manaRegen
+        if r == nil then return nil end
+        return r[1], r[2]
+    end)
+    g("GetInventoryItemLink", function(unit, slot)
+        if S.inventoryError then error("GetInventoryItemLink failed") end
+        if S.inventorySecret or (S.secretAll and S.inventory and S.inventory[slot]) then return M.newSecret() end
+        if unit ~= "player" then return nil end
+        return S.inventory and S.inventory[slot] or nil
+    end)
+    local function itemStats(link)
+        if S.itemStatsError then error("GetItemStats failed") end
+        if S.itemStatsSecret then return M.newSecretTable() end
+        local t = S.itemStats and S.itemStats[link]
+        if not t then return nil end
+        local copy = {}
+        for k, v in pairs(t) do copy[k] = v end   -- shallow: a secret stat value stays a secret
+        return copy
+    end
+    g("C_Item", { GetItemStats = itemStats })
     g("C_Texture", { GetAtlasInfo = function(name) if S.atlasKnown then return { width = 16, height = 16, file = 1 } end return nil end })
     g("GetNormalizedRealmName", function() return "TestRealm" end)
     g("GetRealmName", function() return "TestRealm" end)
@@ -1644,19 +1748,61 @@ local function buildGlobals()
         if not x then return numOrSecret(0) end
         return numOrSecret(x.maxHealth - (S.dead[unit] and 0 or x.health))
     end)
-    -- The calculator remembers the unit of the last UnitGetDetailedHealPrediction(unit, nil, calc): GetMissingHealth is
-    -- max - hp of that unit (whole max when dead), every other Get* (incoming heals, absorbs) answers 0.
+    -- The calculator remembers the unit of the last UnitGetDetailedHealPrediction(unit, healer, calc): GetMissingHealth is
+    -- max - hp of that unit (whole max when dead). Incoming heals come from S.incoming[unit] (default 0):
+    -- GetIncomingHeals answers min(incoming, max) when the clamp mode (SetIncomingHealClampMode) is not 0, and with clamp
+    -- mode 0 (MissingHealth) min(incoming, missing) plus "clamped" (incoming > missing) as the 4th value. Every other
+    -- Get* (absorbs) answers 0. Secrets with S.secret / S.secretAll (the 4th value too). Setters are recorded in
+    -- calc.__setters (S.calcSetterError makes them raise). Failure injection: S.calcCreateError (creation raises),
+    -- S.calcNoGetIncoming (no GetIncomingHeals method), S.calcIncomingNil (GetIncomingHeals answers nil),
+    -- S.calcNoTotal (no GetTotalIncomingHeals), S.detailedError (UnitGetDetailedHealPrediction raises). M.calcs lists them.
+    M.calcs = {}
+    local SETTERS = { "SetIncomingHealClampMode", "SetIncomingHealOverflowPercent", "SetHealAbsorbMode", "SetHealAbsorbClampMode",
+        "SetDamageAbsorbClampMode", "SetMaximumHealthMode" }
     g("CreateUnitHealPredictionCalculator", function()
-        local c = {}
+        if S.calcCreateError then error("CreateUnitHealPredictionCalculator failed") end
+        local c = { __setters = {} }
+        for _, name in ipairs(SETTERS) do
+            c[name] = function(self, v)
+                if S.calcSetterError then error(name .. " failed") end
+                rawget(self, "__setters")[name] = v
+            end
+        end
         local fn = function() return numOrSecret(0) end
         c.GetMissingHealth = function(self)
             local x = unitState(rawget(self, "__unit"))
             if not x then return numOrSecret(0) end
             return numOrSecret(x.maxHealth - (S.dead[rawget(self, "__unit")] and 0 or x.health))
         end
-        return setmetatable(c, { __index = function(_, k) if k:sub(1, 3) == "Get" then return fn end return function() end end })
+        local function incoming(self)
+            local u = rawget(self, "__unit")
+            local x = unitState(u)
+            if not x then return numOrSecret(0) end
+            local inc = S.incoming and S.incoming[u] or 0
+            local missing = x.maxHealth - (S.dead[u] and 0 or x.health)
+            if rawget(self, "__setters").SetIncomingHealClampMode == 0 then
+                local clamped = inc > missing
+                if S.secret or S.secretAll then return M.newSecret(), 0, 0, M.newSecret() end
+                return math.min(inc, missing), 0, 0, clamped
+            end
+            return numOrSecret(math.min(inc, x.maxHealth))
+        end
+        local getIncoming = function(self)
+            if S.calcIncomingNil then return nil end
+            return incoming(self)
+        end
+        M.calcs[#M.calcs + 1] = c
+        return setmetatable(c, { __index = function(_, k)
+            if k == "GetIncomingHeals" then if S.calcNoGetIncoming then return nil end return getIncoming end
+            if k == "GetTotalIncomingHeals" then if S.calcNoTotal then return nil end return incoming end
+            if k:sub(1, 3) == "Get" then return fn end
+            return function() end
+        end })
     end)
-    g("UnitGetDetailedHealPrediction", function(unit, _, calc) if type(calc) == "table" then rawset(calc, "__unit", unit) end end)
+    g("UnitGetDetailedHealPrediction", function(unit, _, calc)
+        if S.detailedError then error("UnitGetDetailedHealPrediction failed") end
+        if type(calc) == "table" then rawset(calc, "__unit", unit) end
+    end)
     g("PickupSpell", function() end); g("ToggleFrame", function() end); g("IsIndoors", function() return false end)
     g("PlayerSpellsUtil", { OpenToSpellBookTab = function() end, ToggleSpellBookFrame = function() end })
     g("ToggleSpellBook", function() end)

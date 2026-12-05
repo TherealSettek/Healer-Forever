@@ -44,6 +44,13 @@
   aren't even created then). Untouched values are not saved (sparse save).
 - Turning the bar on reserves `height + 2 (black edge) + 1 (gap) + border outset` px above the health bar (layout, out of combat only).
 
+## Own mana bar texts (`frames`, added after 0.12.1, no schema bump)
+- `frames.showMp5` (boolean, default `false`): MP5 on the right of the player's own mana bar plus the 5-second-rule sweep.
+  `frames.showManaText` (boolean, default `false`): current mana on the left. Wrong types fall back to the default (generic `sanitize`).
+- New keys only, so old saves get the defaults; untouched values are not saved (sparse save).
+- Either one on (and `showPower` on) makes **every** member's power bar `UF.POWER_TEXT_HEIGHT` (12) px instead of `POWER_HEIGHT` (6)
+  (`UF.PowerHeight(f)`, layout out of combat only, `UF.powerTextReserved`). Both off: the old layout, and the text regions are never created.
+
 ## Clean-install defaults (deliberate, see decisions.md)
 - Bindings: only plain Left = target and plain Right = menu.
 - One empty preset, "Default". No buff buttons appear until the user adds rules.

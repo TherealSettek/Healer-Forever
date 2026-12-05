@@ -123,3 +123,42 @@
   the frame layout etc. still comes across, and nothing foreign can land in a pane that can't remove it).
 - Characters already hit are cleaned once on load (presets + click-casting back to defaults, one chat line). Characters whose class
   matches the copied buffs (the owner's Paladin) are never touched.
+
+## MP5 and current mana on own mana bar (2026-12-04)
+- Mockup `mockup/mp5-overheal.html`, owner picked **option D "Inside + 5-second sweep"** for MP5.
+- **Only the player's own party-frame mana bar** (never other members, pets or raid frames), and only while the player's power
+  type is mana (rechecked on `UNIT_DISPLAYPOWER`: a druid in bear/cat form shows nothing).
+- Right side: "142 mp5" = `GetManaRegen()` per second x 5, rounded. A 2 px gold line along the top of the bar shrinks from full
+  width to 0 over the 5 s after the player spends mana (no API for the 5-second rule: started when a readable mana reading drops);
+  while it runs the number is the casting value in light blue, then the not-casting value in white again.
+- Second option **"Show my current mana on my mana bar"**: the current mana number on the left. If the two texts don't fit, the mana
+  number is shortened ("4.2k"), then " mp5" is dropped; they never overlap.
+- **All power bars grow equally** (rage and energy too, 6 -> 12 px) while either option is on, so the frames line up. Both off =
+  exactly the old 6 px bar and the old frame layout.
+- Hover breakdown goes into the frame's existing tooltip (no mouse region on the mana bar: it would steal click-casting clicks):
+  not casting, while casting, from gear, from Spirit + buffs. "?" for anything unknown.
+- Secret / missing values: last readable MP5 is kept (like the threat strip); a missing API hides the MP5 text silently.
+- **Real client (owner, 2026-12-04):** in combat `UnitPower("player")` and `GetManaRegen()` are both SECRET, so the mana-drop
+  trigger never fires in a fight. The rule therefore also starts on the player's own `UNIT_SPELLCAST_SUCCEEDED` when the spell
+  costs mana (`C_Spell.GetSpellPowerCost`); a secret spellID or cost counts as mana, a readable cost without mana doesn't.
+  The mana drop stays as the out-of-combat backup. In combat the MP5 numbers are the last readable ones (accepted).
+- **Overheal look stays as today**: the same mockup offered new overheal looks; the owner did not pick one.
+
+## Overheal look kept, now works in combat (2026-12-04)
+- Same mockup (`mockup/mp5-overheal.html`): the owner kept the **"Today" look** (light green incoming bar, dark green strip at
+  the right end of the health bar, max 30 %, "+500 (1500 over)") and wants it to work in combat, where UnitHealth and heal
+  values are secret.
+- **Readable values** (out of combat): the original Lua maths, unchanged (same look, same golden snapshot).
+- **Secret values:** no Lua arithmetic. The strip is drawn by mirrored reverse-fill status bars the game positions:
+  an invisible helper bar right of the health bar filled with the health (its fill's left edge = the end of the missing
+  health), a 30 % clip frame at the bar's right end, and a reverse-fill bar of the whole incoming heal ending at that edge;
+  what stays visible inside the bar is exactly the overheal. A 2 px marker shows while the calculator says "clamped"
+  (replaces the old 2 px minimum width). The widgets (hidden) are created with each member button, out of combat
+  (nothing may be created in combat); this adds hidden frames to the party golden snapshot, the visible look is unchanged.
+- **Colours only in combat (owner scope, 2026-12-04):** no numbers when values are secret; the "+500 (1500 over)" text
+  stays exactly as before, readable values only. No "Show heal numbers" option. A second calculator (clamped to the
+  missing health, "player" as healer) is kept only for the marker's "clamped" flag.
+- Both calculators get every mode set explicitly (the defaults are undocumented); the incoming amount for the bars now
+  comes from a calculator clamped to the MAXIMUM health.
+- Party frames only; the raid frames are unchanged.
+

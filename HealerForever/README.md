@@ -44,6 +44,9 @@ The TOC uses `## Interface: 16001, 120005`. 16001 is the community-reported Fore
   optional green = safe, below the tank or no threat yet in a fight ("Green when below the tank", off by default). It covers every mob in the
   fight (no target needed). Height 2-6 px, "Only in combat" (default on). When the game hides the
   threat state in combat, the strip keeps the last known colour, like the red aggro border.
+- Optional MP5 and current mana on your own mana bar (Options > Frames & Bars, under "Show mana / rage / energy bar",
+  both off by default): "142 mp5" on the right with a thin gold line for the 5 seconds after you spend mana (the number
+  then shows your regen while casting), your current mana on the left. Hover your frame for the breakdown (gear, Spirit + buffs).
 - Health bar (class / custom / gradient colour), health text (percent / current / deficit), power bar,
   incoming-heal prediction bar and overheal, range dimming, dead / ghost / offline states.
 - Buffs (left) and debuffs (right) with timers (minutes above 60s, seconds below, red under 10s),

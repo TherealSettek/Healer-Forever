@@ -23,8 +23,13 @@ local function create()
     f.title:SetPoint("TOPLEFT", 14, -12)
     f.title:SetText("Healer Forever - select all (Cmd/Ctrl+A) and copy (Cmd/Ctrl+C)")
 
+    -- The template's X routes through HideUIPanel/onCloseCallback, which does nothing for a window that isn't a
+    -- registered UI panel (same fix as Options/Window.lua): close it ourselves, keep the X above the scroll frame.
+    f.onCloseCallback = function() f:Hide() end
     f.close = ns.NewFrame("Button", nil, f, "UIPanelCloseButton")
     f.close:SetPoint("TOPRIGHT", -2, -2)
+    f.close:SetScript("OnClick", function() f:Hide() end)
+    if f.close.SetFrameLevel and f.GetFrameLevel then f.close:SetFrameLevel(f:GetFrameLevel() + 20) end
 
     f.scroll = ns.NewFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
     f.scroll:SetPoint("TOPLEFT", 14, -36)
