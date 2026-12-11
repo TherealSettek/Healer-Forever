@@ -97,8 +97,12 @@ describe("aura container: creation", function()
             for _, b in ipairs(members(ns)) do if b.zones and (owner == b.zones.buff or owner == b.zones.debuff) then party = party + 1 end end
         end
         assertEquals(party, 2 * #members(ns))
-        assertEquals(#mock.containers, 2 * #members(ns), "only the party containers at login (10)")
-        assertEquals(#mock.containers, 10)
+        -- plus one debuff container per pet bar (dispellable only)
+        local pets = 0
+        for _, b in ipairs(ns.UnitFrames.buttons) do if b.isPet and b.petDebuffs then pets = pets + 1 end end
+        assertEquals(pets, 5)
+        assertEquals(#mock.containers, 2 * #members(ns) + 5, "only the party and pet containers at login (15)")
+        assertEquals(#mock.containers, 15)
         for _, b in ipairs(ns.RaidFrames.buttons) do assertNil(b.debuffContainer); assertNil(b.glowContainer) end
         -- joining a raid (default display glowIcons): one icon + one glow container per raid button (40 + 40)
         mock.setRaid(10); mock.fire("GROUP_ROSTER_UPDATE"); mock.flushTimers()
@@ -109,11 +113,11 @@ describe("aura container: creation", function()
             if b.glowContainer then glows = glows + 1 end
         end
         assertEquals(icons, 40); assertEquals(glows, 40)
-        assertEquals(#mock.containers, 10 + 80, "party containers + 40 icon + 40 glow containers")
+        assertEquals(#mock.containers, 15 + 80, "party + pet containers + 40 icon + 40 glow containers")
         -- leaving keeps them (pointed at "none"), no more are made
         mock.setRaid(0); mock.fire("GROUP_ROSTER_UPDATE"); mock.flushTimers()
         assertEquals(ns.RaidFrames.active, "party")
-        assertEquals(#mock.containers, 90)
+        assertEquals(#mock.containers, 95)
         assertEquals(#mock.errors, 0, errstr())
         for _, b in ipairs(members(ns)) do
             for _, kind in ipairs({ "buff", "debuff" }) do
@@ -839,7 +843,7 @@ describe("aura container: per-button fallback when the API is missing or errors"
         assertEquals(#mock.errors, 0, errstr())
     end)
     it("AddAuraGroup erroring for ONE button's container falls that button back (and only that one); the error is logged and shown by /hf debug auras", function()
-        local ns = boot({ setup = function(s) s.containerFailAt = { [3] = true } end })
+        local ns = boot({ setup = function(s) s.containerFailAt = { [4] = true } end })
         local fell, ok = {}, {}
         for _, b in ipairs(members(ns)) do
             if b.auraContainers then ok[#ok + 1] = b.unit else fell[#fell + 1] = b.unit end

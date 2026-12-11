@@ -27,6 +27,9 @@ local POWER_HEIGHT = 6
 local POWER_TEXT_HEIGHT = 12
 UF.POWER_HEIGHT, UF.POWER_TEXT_HEIGHT = POWER_HEIGHT, POWER_TEXT_HEIGHT
 local PET_VERTICAL_WIDTH = 90
+-- Pet bars (party only): debuffs I can dispel, small icons bottom-right. Fixed, no option (owner's choice).
+local PET_DEBUFF_FILTER = "HARMFUL|RAID_PLAYER_DISPELLABLE"
+local PET_DEBUFF_MIN, PET_DEBUFF_MAX_SIZE = 8, 14
 local RED = { r = 1, g = 0.13, b = 0.13 }
 local TARGET_GLOW = { r = 1, g = 0.95, b = 0.6 }
 local RANGE_ALPHA = 0.45
@@ -373,7 +376,7 @@ function UF:UpdatePrediction(button)
     local unit = button.unit
     local bar = button.pred
     local f = ns.db.frames
-    if button.isPet or not f.showPrediction or button.state ~= "alive" then
+    if not f.showPrediction or button.state ~= "alive" then
         bar:Hide()
         button.overheal:Hide()
         button.incomingText:SetText("")
@@ -409,10 +412,13 @@ function UF:UpdatePrediction(button)
         local over = amount - missing
         button.incomingText:SetFormattedText("+%d", min(amount, missing))
         if f.showOverheal and over > 0 then
+            -- a pet bar is small: the dark strip shows the overheal, the text stays "+N"
             local w = button.health:GetWidth()
             button.overheal:SetWidth(max(2, min(over / mx * w, w * OVERHEAL_CAP)))
             button.overheal:Show()
-            button.incomingText:SetFormattedText("+%d (%d over)", min(amount, missing), over)
+            if not button.isPet then
+                button.incomingText:SetFormattedText("+%d (%d over)", min(amount, missing), over)
+            end
         end
     end
 end
@@ -891,6 +897,24 @@ function UF:UpdateAll(button)
     UF:UpdateThreat(button)
     UF:UpdateRole(button)
     ns.Auras.Update(button)
+    UF:UpdatePetDebuffUnit(button)
+end
+
+-- Pet debuff icons follow the pet token while the party frames are in use; "none" while the raid layout has
+-- them hard-suspended (pets get no debuff icons in raids). Never set in combat (Auras.SetContainerUnit queues it).
+function UF:UpdatePetDebuffUnit(button)
+    local st = button.petDebuffs
+    if not st then return end
+    local active = not (UF.suspended and not UF.softSuspended)
+    local unit = (active and button.unit and ns.Exists(button.unit)) and button.unit or "none"
+    ns.Auras.SetContainerUnit(st, unit)
+end
+
+-- Pure: icon size and count of the pet debuff row for a pet health bar of innerW x healthH.
+function UF.PetDebuffGeometry(innerW, healthH)
+    local size = max(PET_DEBUFF_MIN, min(PET_DEBUFF_MAX_SIZE, floor(healthH) - 4))
+    local count = innerW >= 120 and 3 or 2
+    return size, count
 end
 
 function UF:UpdateEverything()
@@ -1031,6 +1055,17 @@ local function createButton(unit, ownerUnit, isPet, index)
     else
         button.auraRow = ns.NewFrame("Frame", nil, button)
         button.auraRow:Hide()
+        ensureSecretPrediction(button)   -- incoming heal / overheal colours in combat, as on member bars
+        -- debuffs I can dispel, drawn by the game (raid icon template: no mouse, the bar keeps hover and clicks)
+        local zone = ns.NewFrame("Frame", nil, button)
+        zone:SetFrameLevel(button:GetFrameLevel() + 12)
+        zone:EnableMouse(false)
+        zone:SetSize(1, 1)
+        zone:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", -1, 1)
+        button.petDebuffZone = zone
+        local size, count = UF.PetDebuffGeometry(100, 20)
+        button.petDebuffs = ns.Auras.CreateDebuffContainer(button, zone,
+            ns.Auras.DebuffContainerGeometry(size, count, PET_DEBUFF_FILTER))
     end
 
     ns.SecureHook(button, "OnShow", function(self) UF:UpdateAll(self) end)
@@ -1295,9 +1330,19 @@ function UF:StyleButton(button, ctx)
         button.threatEdge:Hide()
     end
     button.pred:SetWidth(innerW)
-    if not pet then
-        predWidth[button] = innerW
-        sizeSecretPrediction(button, innerW)
+    predWidth[button] = innerW
+    sizeSecretPrediction(button, innerW)
+    button.incomingText:ClearAllPoints()
+    if pet then
+        local size, count = UF.PetDebuffGeometry(innerW, healthH)
+        if button.petDebuffs then
+            ns.Auras.ConfigureContainer(button.petDebuffs,
+                ns.Auras.DebuffContainerGeometry(size, count, PET_DEBUFF_FILTER))
+        end
+        -- the "+N" sits left of the debuff icons, the name gets the rest
+        button.incomingText:SetPoint("BOTTOMRIGHT", -(4 + count * (size + 1)), 2)
+    else
+        button.incomingText:SetPoint("BOTTOMRIGHT", -4, 2)
     end
     styleBorder(button, button.health, spec)
     if button.power then
@@ -1308,7 +1353,7 @@ function UF:StyleButton(button, ctx)
         styleBorder(button, button.power, spec)
         if ctx.powerH <= 0 then button.power.hfBorder:Hide() end
     end
-    button.name:SetWidth(innerW * 0.6)
+    button.name:SetWidth(innerW * (pet and 0.5 or 0.6))
     local iconSize = max(10, min(healthH - 10, 24))
     button.resIcon:SetSize(iconSize, iconSize)
     UF:ApplyBorderColor(button)
@@ -1492,6 +1537,7 @@ function UF:SetSuspended(suspended, soft)
             for _, button in ipairs(UF.buttons) do
                 if button.watched then UnregisterUnitWatch(button); button.watched = false end
                 button:Hide()
+                UF:UpdatePetDebuffUnit(button)
             end
             UF.anchor:Hide()
         end

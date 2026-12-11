@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.1
+
+- Pet bars in the party frames now show the debuffs you can dispel (poisons, curses, magic, diseases), as small icons
+  on the right of the pet's bar, drawn by the game so they stay right in combat. Always on, no option.
+- Pet bars now show incoming heals too: light green for a heal on the way, the dark green strip for overheal, and
+  "+N" out of combat.
+- Party frames only: raids still show no pets.
+
 ## 0.13.0
 
 - New option "Show my MP5 on my mana bar" (Options > Frames & Bars, off by default): your own mana regen (mana per
