@@ -59,10 +59,13 @@ WoW Forever runs the **Midnight / 12.x Mainline API**. Addons can't cast automat
   `@player` is allowed only on the player's own frame. Macros must stay at 255 characters or fewer. A test parses every generated macro.
 - Line of sight to friendly units isn't available to addons. Range (`UnitInRange`, `IsSpellInRange`) and visibility (`UnitIsVisible`) are.
 - Attribute prefix order: `alt-ctrl-shift-` (from `SecureButton_GetModifierPrefix`). There's **no `meta-` prefix**.
+- `togglemenu` (Unit menu) opens **only on plain Right-click**. Confirmed in game 2026-12-05: Ctrl+Middle, Shift+Right and Ctrl+Cmd+Right
+  did nothing (the Cmd one fell through to the Ctrl+Right spell). Keep the "plain Right only" rule in the Pick menu and ClickCast.
 
 ## 5. Cmd (meta) on macOS
 - Working solution, confirmed in game: a secure state driver `[mod:meta] meta; none` (`hfmeta`) on each unit button. While Cmd is held,
   its restricted snippet copies the Cmd bindings into the matching non-Cmd attribute slots and restores them on release.
+  Owner re-confirmed 2026-12-05: Cmd combos work well for normal spells. Only macro entries are swapped, so non-spell actions on Cmd fall through.
 - Override bindings (`META-BUTTONn`, chord order `ALT-CTRL-SHIFT-META-`) remain as a second route, but alone they didn't fire for mouse buttons 1–3.
   If users see "spell not ready" after a Cmd cast, remove that route.
 - On Mac, Cmd+Left may act as a right click. The bindings editor shows a note about this.

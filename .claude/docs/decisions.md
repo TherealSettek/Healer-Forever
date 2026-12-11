@@ -162,3 +162,11 @@
   comes from a calculator clamped to the MAXIMUM health.
 - Party frames only; the raid frames are unchanged.
 
+
+## Pet bars: dispellable debuffs + incoming heals (2026-12-06)
+- Owner's choice: pet bars (party frames only, never raid) show **debuffs I can dispel only**, fixed, **no option**
+  (filter `HARMFUL|RAID_PLAYER_DISPELLABLE`, ignores the party aura settings). Small game-drawn icons (raid icon template, no
+  mouse) bottom-right of the pet health bar: 4 px smaller than the bar, 8-14 px; 3 icons on wide bars, 2 on narrow.
+- Incoming heal + overheal like members (same "Show incoming heals" option). Text is "+N" only, no "(x over)", placed left of the
+  icon row. No buffs, power bar, threat or role on pet bars.
+- Raid layout active (hard suspend): pet containers go to "none".
