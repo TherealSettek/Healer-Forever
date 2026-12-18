@@ -214,3 +214,34 @@ describe("aura mouse: the XML template and the source", function()
         assertTrue(seen.setMouseNow and seen["Auras.Prepare"], "the scan found the expected call sites")
     end)
 end)
+
+describe("aura mouse: forbidden aura buttons (0.13.2)", function()
+    it("a forbidden button is skipped: no mouse call, nothing logged, out of combat and after combat", function()
+        local ns = boot({ cfg = function(a) a.showBuffs = true end })
+        S.forbiddenAuraButtons = true
+        auras("party1", 3, 2)
+        mock.fire("UNIT_AURA", "party1"); mock.flushTimers(); mock.refreshContainers()
+        ns.db.auras.buffSize = ns.db.auras.buffSize + 2; ns:Changed("auras"); mock.flushTimers()
+        enterCombat(); auras("party2", 4, 1); mock.fire("UNIT_AURA", "party2"); mock.flushTimers(); mock.refreshContainers()
+        leaveCombat(); mock.flushTimers()
+        local forbidden = 0
+        for _, it in ipairs(allFrames(ns)) do
+            local s = st(it.f)
+            if s.forbidden then
+                forbidden = forbidden + 1
+                assertEquals(s.mouseCalls or 0, 0, "no mouse setter on a forbidden button")
+            end
+        end
+        assertTrue(forbidden > 0, "the test made forbidden buttons")
+        local n = type(ns.db.errorLog) == "table" and #ns.db.errorLog or 0
+        assertEquals(n, 0, "nothing in the error log: " .. (n > 0 and tostring(ns.db.errorLog[1].message) or ""))
+        assertEquals(#mock.errors, 0, errstr())
+    end)
+    it("IsForbidden itself failing or missing counts as not forbidden (normal buttons keep working)", function()
+        local ns = boot()
+        assertFalse(ns.Auras.IsForbidden({}))
+        assertFalse(ns.Auras.IsForbidden({ IsForbidden = function() error("x") end }))
+        assertTrue(ns.Auras.IsForbidden({ IsForbidden = function() return true end }))
+        assertFalse(ns.Auras.IsForbidden(nil))
+    end)
+end)

@@ -737,6 +737,10 @@ local function makeGroupButton(c, grp)
             track(self, method, v)
             local s = rawget(self, "__s")
             s.mouseCalls = (s.mouseCalls or 0) + 1
+            if s.forbidden then
+                -- real log (out of combat, x20): a forbidden aura button rejects every method call from addon code
+                error("calling '" .. method .. "' on bad self (Attempt to access forbidden object from code tainted by an AddOn)")
+            end
             if M.state.combat then
                 M.blocked[#M.blocked + 1] = { frame = self, method = method }
                 M.errors[#M.errors + 1] = "ADDON_ACTION_BLOCKED: Button:" .. method .. "()"
@@ -751,6 +755,9 @@ local function makeGroupButton(c, grp)
     rawset(btn, "SetPropagateMouseClicks", mouseSetter("SetPropagateMouseClicks", "propagateClicks"))
     rawset(btn, "EnableMouse", mouseSetter("EnableMouse", "mouse"))
     rawget(btn, "__s").shown = false
+    -- S.forbiddenAuraButtons = true: buttons come out forbidden (IsForbidden true, mouse setters raise)
+    if M.state.forbiddenAuraButtons then rawget(btn, "__s").forbidden = true end
+    rawset(btn, "IsForbidden", function(self) return rawget(self, "__s").forbidden == true end)
     return btn
 end
 

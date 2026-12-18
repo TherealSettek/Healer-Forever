@@ -27,5 +27,5 @@ read_globals = {
     "UnitPowerType", "UnitIsDeadOrGhost", "UnitIsGhost", "UnitIsConnected", "UnitInRange", "UnitIsUnit",
     "UnitGroupRolesAssigned",
     "debugprofilestop", "C_AddOnProfiler", "UpdateAddOnMemoryUsage", "GetAddOnMemoryUsage", "UpdateAddOnCPUUsage", "GetAddOnCPUUsage",
-    "C_Spell", "C_SpellBook", "C_UnitAuras", "C_Map", "C_Timer", "C_CurveUtil", "C_AddOns",
+    "C_Spell", "C_SpellBook", "C_UnitAuras", "C_TooltipInfo", "C_Secrets", "C_Map", "C_Timer", "C_CurveUtil", "C_AddOns",
 }

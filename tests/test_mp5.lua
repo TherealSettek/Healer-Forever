@@ -1173,7 +1173,7 @@ describe("mp5: tooltip on the player's own frame", function()
         st(b).hooks.OnEnter[1](b)
         return b
     end
-    it("lists not casting, while casting, from gear and from Spirit + buffs", function()
+    it("lists not casting, while casting, from gear and from Spirit / Intellect", function()
         local ns = boot({ mp5 = true, setup = function(S)
             S.inventory = { [1] = "item:1" }
             S.itemStats = { ["item:1"] = { ITEM_MOD_MANA_REGENERATION_SHORT = 40 } }
@@ -1185,7 +1185,7 @@ describe("mp5: tooltip on the player's own frame", function()
         assertNotNil(out:find("Not casting: 142 MP5", 1, true), out)
         assertNotNil(out:find("While casting: 43 MP5", 1, true), out)
         assertNotNil(out:find("From gear: 40", 1, true), out)
-        assertNotNil(out:find("From Spirit + buffs: 102", 1, true), out)
+        assertNotNil(out:find("From Spirit / Intellect: 102", 1, true), out)
         assertNotNil(out:find("Click-casting", 1, true), "the usual lines follow")
         for _, l in ipairs(lines) do
             if l.text:find("While casting", 1, true) then assertTrue(same({ l.r, l.g, l.b }, CASTING), "casting line in light blue") end
@@ -1200,14 +1200,14 @@ describe("mp5: tooltip on the player's own frame", function()
         assertNotNil(out:find("Not casting: ? MP5", 1, true), out)
         assertNotNil(out:find("While casting: ? MP5", 1, true), out)
         assertNotNil(out:find("From gear: ?", 1, true), out)
-        assertNotNil(out:find("From Spirit + buffs: ?", 1, true), out)
+        assertNotNil(out:find("From Spirit / Intellect: ?", 1, true), out)
         local ns2 = boot({ mp5 = true, setup = function(S)
             S.manaRegen = { 2, 1 }   -- 10 mp5
             S.inventory = { [1] = "item:1" }; S.itemStats = { ["item:1"] = { ITEM_MOD_MANA_REGENERATION_SHORT = 25 } }
         end })
         get = capture()
         hover(ns2, "player")
-        assertNotNil(get():find("From Spirit + buffs: 0", 1, true), "floored at 0")
+        assertNotNil(get():find("From Spirit / Intellect: 0", 1, true), "floored at 0")
         clean()
     end)
     it("a partial gear scan is retried from the hover at most every 5 s (the item got cached)", function()
@@ -1383,7 +1383,7 @@ describe("mp5: Help line and /hf debug regen", function()
         assertTrue(ok, tostring(err))
         for _, want in ipairs({ "regen debug (combat: false)", "power type: 0 / MANA (mana = 0), mana user (stored): true",
             "GetManaRegen: base=28.400 casting=8.600  (status ok)", "MP5 stored: not casting=142 casting=43",
-            "gear MP5: nil (status partial, stats API yes)", "slot 1: 4", "slot 2: ? (not cached)", "Spirit + buffs: nil",
+            "gear MP5: nil (status partial, stats API yes)", "slot 1: 4", "slot 2: ? (not cached)", "Spirit / Intellect: nil",
             "mana now: 450, last readable: 450, deficit: 550, listening: true", "5-second rule: 5.0 s left", "showPower=true showMp5=true showManaText=true",
             "power bar height: 12 (wanted 12, text space reserved true)", "texts: holder shown, mana shown, mp5 shown, sweep shown" }) do
             assertNotNil(out:find(want, 1, true), "missing '" .. want .. "' in:\n" .. out)
@@ -1624,6 +1624,239 @@ describe("mp5: /hf debug regen last cast", function()
         cast(SEAL); assertEquals(line(), "last cast: spell 20154, unknown -> assumed mana, 0.0 s ago")
         cast(mock.newSecret()); assertEquals(line(), "last cast: spell SECRET, unknown -> assumed mana, 0.0 s ago")
         assertNotNil(ns)
+        clean()
+    end)
+end)
+
+-- ====================================================================================================================
+-- Buff MP5 (0.13.2): on WoW Forever GetManaRegen leaves out MP5 buffs (owner's test 2026-12-17: Blessing of Wisdom on /
+-- off gave the same numbers; gear MP5 IS included). The addon reads them from the buff tooltips, out of combat only.
+describe("mp5: buff MP5 from tooltips", function()
+    -- player buffs: { name, tooltip description lines }; the mock tooltip returns the name as line 1
+    local function buffs(S, list)
+        S.auras = S.auras or {}
+        S.auras.player = {}
+        for i, b in ipairs(list) do
+            S.auras.player[i] = { spellId = 9000 + i, name = b[1], icon = 1, duration = 0, expirationTime = 0,
+                isHelpful = true, isHarmful = false, auraInstanceID = 9000 + i, tip = b[2] }
+        end
+    end
+    local function installTips(S)
+        mock.setGlobal("C_TooltipInfo", { GetUnitAura = function(unit, index)
+            if S.tipError then error("tooltip failed") end
+            local a = (S.auras[unit] or {})[index]
+            if not a then return nil end
+            local lines = { { leftText = a.name } }
+            for _, t in ipairs(a.tip or {}) do lines[#lines + 1] = { leftText = S.tipSecret and mock.newSecret() or t } end
+            return { lines = lines }
+        end })
+    end
+    local function bootWith(list, extra)
+        return boot({ mp5 = true, setup = function(S)
+            S.manaRegen = { 29.2, 12.6 }   -- 146 / 63
+            buffs(S, list); installTips(S)
+            if extra then extra(S) end
+        end })
+    end
+    local function auraChange()
+        pastThrottle()
+        mock.fire("UNIT_AURA", "player"); mock.flushTimers()
+    end
+    local function mp5Text(ns) return text(btn(ns, "player").mp5Text) end
+
+    it("ParseBuffMp5: Wisdom, Mana Well, Warchief's wording, 'per 5 sec', other intervals; nothing else", function()
+        local ns = boot({ mp5 = true })
+        local P = ns.Mp5.ParseBuffMp5
+        assertEquals(P("Restores 30 mana every 5 seconds."), 30)
+        assertEquals(P("Mana Well: Restores 29 Mana every 5 seconds."), 29)
+        assertEquals(P("Increases health by 300, haste by 15% and 10 mana regen every 5 seconds. No effect while in a raid instance."), 10)
+        assertEquals(P("Restores 25 mana per 5 sec."), 25)
+        assertEquals(P("Restores 10 mana every 2 seconds."), 25)
+        assertEquals(P("Feast: +10 Stamina\nMana Well: Restores 29 Mana every 5 seconds.\nRestores 5 mana every 5 seconds."), 34)
+        assertNil(P("Increases Stamina by 10."))
+        assertNil(P("Restores 1000 mana over 30 sec."))
+        assertNil(P(nil)); assertNil(P(mock.newSecret())); assertNil(P(""))
+        clean()
+    end)
+
+    it("Blessing of Wisdom adds 30 to both numbers, in the tooltip by name; gone again when it drops", function()
+        local ns = bootWith({ { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } } })
+        assertEquals(ns.Mp5.buffMp5, 30)
+        assertEquals(ns.Mp5.ShownBase(), 176); assertEquals(ns.Mp5.ShownCasting(), 93)
+        assertEquals(mp5Text(ns), "176 mp5")
+        mock.state.auras.player = {}
+        auraChange()
+        assertEquals(ns.Mp5.buffMp5, 0)
+        assertEquals(mp5Text(ns), "146 mp5")
+        clean()
+    end)
+
+    it("during the 5-second rule the casting value includes the buff too", function()
+        local ns = bootWith({ { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } } })
+        setMana(900); powerEvent(); pastThrottle()
+        setMana(700); powerEvent()
+        assertTrue(ns.Mp5.RuleRemaining() > 0, "rule running")
+        assertEquals(mp5Text(ns), "93 mp5")
+        clean()
+    end)
+
+    it("Mana Well and Blessing of Wisdom don't stack: only the bigger one counts, the other is listed as not counted", function()
+        local ns = bootWith({
+            { "Camp Benefits", { "Feast: +10 Stamina", "Mana Well: Restores 29 Mana every 5 seconds." } },
+            { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } },
+            { "Warchief's Blessing", { "10 mana regen every 5 seconds. No effect while in a raid instance." } },
+        })
+        assertEquals(ns.Mp5.buffMp5, 30, "Wisdom 30; Mana Well doesn't stack; Warchief's is already in the game's number")
+        local byName = {}
+        for _, e in ipairs(ns.Mp5.buffList) do byName[e.name] = e end
+        assertTrue(byName["Blessing of Wisdom"].counted)
+        assertFalse(byName["Camp Benefits"].counted); assertEquals(byName["Camp Benefits"].why, "doesn't stack")
+        assertFalse(byName["Warchief's Blessing"].counted)
+        assertEquals(byName["Warchief's Blessing"].why, "already in the game's number")
+        clean()
+    end)
+
+    it("a buff with 'no effect while in a raid' counts nothing inside a raid instance", function()
+        local ns = bootWith({ { "Rallying Cry", { "10 mana regen every 5 seconds. No effect while in a raid instance." } } },
+            function(S) S.instanceType = "raid" end)
+        assertEquals(ns.Mp5.buffMp5, 0)
+        assertEquals(ns.Mp5.buffList[1].why, "no effect in a raid")
+        clean()
+    end)
+
+    it("Warchief's Blessing and Might of Stormwind are already in the game's number: listed, never added", function()
+        local ns = bootWith({
+            { "Warchief's Blessing", { "10 mana regen every 5 seconds. No effect while in a raid instance." } },
+            { "Might of Stormwind", { "10 mana regen every 5 seconds." } },
+        })
+        assertEquals(ns.Mp5.buffMp5, 0)
+        assertEquals(text(btn(ns, "player").mp5Text), "146 mp5")
+        local lines = {}
+        ns.Mp5.AppendTooltip({ AddLine = function(_, t) lines[#lines + 1] = tostring(t) end }, btn(ns, "player"))
+        assertNotNil(table.concat(lines, "\n"):find("Warchief's Blessing: 10 (already in the game's number)", 1, true))
+        clean()
+    end)
+
+    it("the tooltip lists Spirit / Intellect, gear and each buff; /hf debug regen prints them", function()
+        local ns = bootWith({
+            { "Camp Benefits", { "Mana Well: Restores 29 Mana every 5 seconds." } },
+            { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } },
+        })
+        local lines = {}
+        local tip = { AddLine = function(_, t) lines[#lines + 1] = tostring(t) end }
+        ns.Mp5.AppendTooltip(tip, btn(ns, "player"))
+        local out = table.concat(lines, "\n")
+        assertNotNil(out:find("Not casting: 176 MP5", 1, true), out)
+        assertNotNil(out:find("While casting: 93 MP5", 1, true), out)
+        assertNotNil(out:find("Blessing of Wisdom: 30", 1, true), out)
+        assertNotNil(out:find("Camp Benefits: 29 (doesn't stack)", 1, true), out)
+        local _, _, said = H.slash("debug regen")
+        assertNotNil(said:find("buff MP5: 30 (status ok)", 1, true), said)
+        assertNotNil(said:find("Camp Benefits: 29 not counted, doesn't stack", 1, true), said)
+        assertNotNil(said:find("shown: not casting=176 casting=93", 1, true), said)
+        clean()
+    end)
+
+    it("in combat: no aura or tooltip reads, the last value is kept, a fresh read after combat", function()
+        local ns = bootWith({ { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } } })
+        local tipCalls = 0
+        local orig = _G.C_TooltipInfo.GetUnitAura
+        _G.C_TooltipInfo.GetUnitAura = function(...) tipCalls = tipCalls + 1; return orig(...) end
+        H.enterCombat()
+        tipCalls = 0
+        mock.state.auras.player = {}
+        auraChange()
+        assertEquals(tipCalls, 0, "no tooltip reads in combat")
+        assertEquals(ns.Mp5.buffMp5, 30, "kept")
+        assertEquals(ns.Mp5.buffStatus, "combat")
+        H.leaveCombat(); pastThrottle(); mock.flushTimers()
+        auraChange()
+        assertEquals(ns.Mp5.buffMp5, 0, "re-read after combat")
+        clean()
+    end)
+
+    it("secret tooltip text, a failing tooltip API and a missing one: no errors, nothing added", function()
+        local ns = bootWith({ { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } } }, function(S) S.tipSecret = true end)
+        assertEquals(ns.Mp5.buffMp5, 0)
+        clean("secret")
+        local ns2 = bootWith({ { "Blessing of Wisdom", { "Restores 30 mana every 5 seconds." } } }, function(S) S.tipError = true end)
+        assertEquals(ns2.Mp5.buffMp5, 0)
+        clean("tooltip error")
+        local ns3 = boot({ mp5 = true })
+        assertEquals(ns3.Mp5.buffStatus, "missing"); assertEquals(ns3.Mp5.buffMp5, 0)
+        assertEquals(text(btn(ns3, "player").mp5Text), "142 mp5", "unchanged without the API")
+        clean("missing")
+    end)
+
+    it("SumBuffs (pure): groups keep the biggest, ungrouped add up, raid-only-off skipped in raids", function()
+        local ns = boot({ mp5 = true })
+        local S = ns.Mp5.SumBuffs
+        assertEquals(S({}, false), 0)
+        assertEquals(S({ { mp5 = 30, group = "wisdom" }, { mp5 = 29, group = "wisdom" }, { mp5 = 10 } }, false), 40)
+        assertEquals(S({ { mp5 = 10, raidOff = true }, { mp5 = 5 } }, true), 5)
+        assertEquals(S({ { mp5 = 10, raidOff = true }, { mp5 = 5 } }, false), 15)
+        assertEquals(S({ { mp5 = 10, inGame = true }, { mp5 = 30, group = "wisdom" } }, false), 30)
+        clean()
+    end)
+end)
+
+describe("mp5: buff MP5 never reads locked auras", function()
+    local function setup(S)
+        S.manaRegen = { 29.2, 12.6 }
+        S.auras = S.auras or {}
+        S.auras.player = { { spellId = 9001, name = "Blessing of Wisdom", icon = 1, duration = 0, expirationTime = 0,
+            isHelpful = true, isHarmful = false, auraInstanceID = 9001 } }
+        mock.setGlobal("C_TooltipInfo", { GetUnitAura = function(unit, index)
+            local a = (S.auras[unit] or {})[index]
+            if not a then return nil end
+            return { lines = { { leftText = a.name }, { leftText = "Restores 30 mana every 5 seconds." } } }
+        end })
+    end
+    local function countReads()
+        local n = { 0 }
+        local orig = _G.C_UnitAuras.GetAuraDataByIndex
+        _G.C_UnitAuras.GetAuraDataByIndex = function(...) n[1] = n[1] + 1; return orig(...) end
+        return n
+    end
+    local function auraChange()
+        mock.state.now = mock.state.now + 1
+        mock.fire("UNIT_AURA", "player"); mock.flushTimers()
+    end
+
+    it("C_Secrets.ShouldAurasBeSecret() true out of combat: no aura reads, value kept, re-tried until unlocked", function()
+        local secret = false
+        local ns = boot({ mp5 = true, setup = function(S)
+            setup(S)
+            mock.setGlobal("C_Secrets", { ShouldAurasBeSecret = function() return secret end })
+        end })
+        assertEquals(ns.Mp5.buffMp5, 30)
+        local reads = countReads()
+        secret = true
+        mock.state.auras.player = {}   -- blessing swapped while locked
+        auraChange()
+        assertEquals(reads[1], 0, "no GetAuraDataByIndex while the game says auras are secret")
+        assertEquals(ns.Mp5.buffMp5, 30, "kept")
+        assertTrue(ns.Mp5.buffRetry == true, "a retry is scheduled")
+        secret = false
+        mock.state.now = mock.state.now + ns.Mp5.LOCK_RETRY; mock.flushTimers()
+        assertEquals(ns.Mp5.buffMp5, 0, "re-read once unlocked")
+        assertEquals(text(btn(ns, "player").mp5Text), "146 mp5")
+        clean()
+    end)
+
+    it("the player flagged in combat (UnitAffectingCombat) without lockdown also blocks reads; secret / failing checks count as locked", function()
+        local ns = boot({ mp5 = true, setup = setup })
+        local reads = countReads()
+        mock.state.unitCombat = { player = true }
+        auraChange()
+        assertEquals(reads[1], 0)
+        mock.state.unitCombat = nil
+        mock.setGlobal("C_Secrets", { ShouldAurasBeSecret = function() return mock.newSecret() end })
+        assertTrue(ns.Mp5.AurasLocked(), "secret answer = locked")
+        mock.setGlobal("C_Secrets", { ShouldAurasBeSecret = function() error("x") end })
+        assertTrue(ns.Mp5.AurasLocked(), "failing check = locked")
+        mock.setGlobal("C_Secrets", nil)
+        assertFalse(ns.Mp5.AurasLocked(), "no C_Secrets: only combat decides")
         clean()
     end)
 end)
