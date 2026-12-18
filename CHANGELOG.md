@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.2
+
+- MP5 on your mana bar now includes buffs that give mana every 5 seconds, like Blessing of Wisdom and the camp's Mana
+  Well. The game's own regen number leaves them out on WoW Forever, so your MP5 looked too low. Hover your own frame to
+  see each buff listed. Mana Well and Blessing of Wisdom don't stack, so only the bigger one counts. Warchief's
+  Blessing / Might of Stormwind is already in the game's number and is only listed. Buffs are read out of combat; in
+  combat the last value is kept.
+- Fixed an error in the error log ("SetMouseClickEnabled ... forbidden object") from some buff and debuff icons.
+
 ## 0.13.1
 
 - Pet bars in the party frames now show the debuffs you can dispel (poisons, curses, magic, diseases), as small icons

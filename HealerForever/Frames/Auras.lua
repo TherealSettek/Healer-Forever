@@ -512,7 +512,20 @@ end
 -- new button keeps the XML template defaults (clicks off, motion on), so clicks still fall through to the unit button.
 local mousePending = setmetatable({}, { __mode = "k" })
 
+-- True for a forbidden aura button (the game hands some out from its forbidden object table). Every method call on one
+-- from addon code errors (real log: "calling 'SetMouseClickEnabled' on bad self (Attempt to access forbidden object
+-- from code tainted by an AddOn)", out of combat, x20); IsForbidden itself is the one call that is allowed.
+local function isForbidden(frame)
+    local fn = frame and frame.IsForbidden
+    if type(fn) ~= "function" then return false end
+    local ok, v = pcall(fn, frame)
+    return ok and v == true
+end
+Auras.IsForbidden = isForbidden
+
 local function setMouseNow(frame, mouse, inside)
+    -- a forbidden button keeps its XML template defaults (clicks off): nothing to do, nothing to retry
+    if isForbidden(frame) then return end   -- no field writes on it either
     -- hover tooltip only; clicks always fall through to the secure unit button underneath
     if frame.SetMouseClickEnabled then frame:SetMouseClickEnabled(false) end
     if frame.SetMouseMotionEnabled then frame:SetMouseMotionEnabled(mouse) end

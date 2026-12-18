@@ -170,3 +170,13 @@
 - Incoming heal + overheal like members (same "Show incoming heals" option). Text is "+N" only, no "(x over)", placed left of the
   icon row. No buffs, power bar, threat or role on pet bars.
 - Raid layout active (hard suspend): pet containers go to "none".
+
+## MP5 includes buff MP5 (2026-12-17)
+- Owner's in-game test: `GetManaRegen` on WoW Forever **includes gear MP5** (trinket off = both values -6) but **ignores MP5
+  buffs** (Blessing of Wisdom on / off = identical numbers). So the addon adds buff MP5 itself, to both values.
+- Read from buff tooltip text out of combat (`C_UnitAuras.GetAuraDataByIndex` + `C_TooltipInfo.GetUnitAura`), patterns
+  "N mana every S sec", "N mana regen every S sec", "N mana per S sec" (scaled to 5 s). In combat the last value is kept.
+- Warchief's Blessing IS in GetManaRegen (it fell off: game values 146/63 -> 136/53), so it and Might of Stormwind are listed
+  but never added (`M.IN_GAME_NUMBER`). Camp Mana Well: not verified yet (assumed left out, like Wisdom).
+- Mana Well and Blessing of Wisdom don't stack: only the bigger counts. "No effect while in a raid" buffs count 0 in a raid instance.
+- Tooltip: Not casting / While casting (shown totals), From gear, From Spirit / Intellect, then each buff by name.

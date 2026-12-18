@@ -55,6 +55,11 @@ M.ruleUntil = nil            -- GetTime() when the 5 s window ends
 M.gear = nil                 -- MP5 from equipped gear (nil = unknown / API missing)
 M.gearStatus = "unread"      -- ok | partial | missing | unread
 M.lastRegenAt = nil
+M.buffMp5 = 0                -- flat MP5 from the player's buffs (read from their tooltips; the game's GetManaRegen leaves
+                             -- them out on WoW Forever: owner's test 2026-12-17, Blessing of Wisdom on / off = same numbers)
+M.buffList = {}              -- { { name =, mp5 =, counted = bool, why = "" }, ... } for the tooltip and /hf debug regen
+M.buffStatus = "unread"      -- ok | missing | error | combat (kept from before) | unread
+M.MAX_BUFFS = 40
 
 -- Pure helpers --------------------------------------------------------------------------------------------------
 
@@ -84,6 +89,78 @@ function M.SpiritPart(base, gear)
     local v = base - gear
     if v < 0 then v = 0 end
     return v
+end
+
+-- MP5 named in one line of buff tooltip text, or nil. Understands "Restores 30 mana every 5 seconds", "10 mana regen
+-- every 5 seconds", "25 mana per 5 sec" and other intervals ("10 mana every 2 seconds" = 25 MP5). Several effects in
+-- one text (Camp Benefits lists all its parts) are added up.
+local BUFF_PATTERNS = {
+    "(%d+) mana every (%d+) sec",
+    "(%d+) mana regen every (%d+) sec",
+    "(%d+) mana regeneration every (%d+) sec",
+    "(%d+) mana per (%d+) sec",
+}
+function M.ParseBuffMp5(text)
+    if issecret(text) or type(text) ~= "string" or text == "" then return nil end
+    local t = text:lower()
+    local total, found = 0, false
+    for _, pat in ipairs(BUFF_PATTERNS) do
+        for n, secs in t:gmatch(pat) do
+            n, secs = tonumber(n), tonumber(secs)
+            if n and secs and secs > 0 then
+                total = total + floor(n * 5 / secs + 0.5)
+                found = true
+            end
+        end
+    end
+    return found and total or nil
+end
+
+-- Buffs that don't stack with each other (only the biggest counts): the camp's Mana Well and Blessing of Wisdom.
+function M.BuffGroup(name, text)
+    local n = type(name) == "string" and name:lower() or ""
+    local t = type(text) == "string" and text:lower() or ""
+    if n:find("wisdom", 1, true) or t:find("mana well", 1, true) then return "wisdom" end
+    return nil
+end
+
+-- Buffs the game already puts into GetManaRegen (owner's test 2026-12-17: Warchief's Blessing fell off and the game's
+-- own numbers dropped by exactly its 10 MP5). Listed in the tooltip, never added again. Alliance twin by analogy.
+local IN_GAME_NUMBER = { "warchief's blessing", "might of stormwind" }
+M.IN_GAME_NUMBER = IN_GAME_NUMBER
+function M.InGameNumber(name)
+    if type(name) ~= "string" then return false end
+    local n = name:lower()
+    for _, k in ipairs(IN_GAME_NUMBER) do
+        if n:find(k, 1, true) then return true end
+    end
+    return false
+end
+
+-- Pure: the counted total from a list of { name, mp5, group, raidOff, inGame } entries. Marks each entry's counted / why.
+function M.SumBuffs(list, inRaid)
+    local best = {}
+    for i, e in ipairs(list) do
+        if e.inGame then
+            e.counted, e.why = false, "already in the game's number"
+        elseif e.raidOff and inRaid then
+            e.counted, e.why = false, "no effect in a raid"
+        elseif e.group then
+            local b = best[e.group]
+            if b == nil or e.mp5 > list[b].mp5 then best[e.group] = i end
+        else
+            e.counted = true
+        end
+    end
+    for i, e in ipairs(list) do
+        if e.group and not e.inGame and not (e.raidOff and inRaid) then
+            e.counted = best[e.group] == i
+            if not e.counted then e.why = "doesn't stack" end
+        end
+    end
+    local total = 0
+    for _, e in ipairs(list) do if e.counted then total = total + e.mp5 end end
+    return total
 end
 
 local function manaEnum()
@@ -135,6 +212,110 @@ function M.ReadRegen()
     M.base = base
     M.casting = M.ToMp5(c)
     M.regenStatus = "ok"
+end
+
+local function inRaidInstance()
+    if not IsInInstance then return false end
+    local ok, inside, kind = pcall(IsInInstance)
+    if not ok or issecret(inside) or issecret(kind) then return false end
+    return inside and kind == "raid" or false
+end
+
+-- Reads the MP5 of the player's buffs from their tooltip text. Out of combat only (aura data is locked for addons in
+-- combat): in combat the last known value is kept. Missing APIs = 0 and a status for /hf debug regen.
+-- True while addons may not read aura data: combat lockdown, the player flagged in combat, or the game saying auras
+-- are secret right now (C_Secrets.ShouldAurasBeSecret, used the same way by DBM / Questie / ForeverCast on Forever).
+-- Real error (2026-12-17, blessing swapped right after combat): "GetAuraDataByIndex(): Auras cannot be accessed when
+-- secret while tainted by 'HealerForever'": reported by the game even inside pcall, so the call must not happen.
+function M.AurasLocked()
+    if ns.InCombat() then return true end
+    if UnitAffectingCombat then
+        local ok, v = pcall(UnitAffectingCombat, "player")
+        if not ok or issecret(v) or v then return true end
+    end
+    local cs = C_Secrets
+    local fn = type(cs) == "table" and cs.ShouldAurasBeSecret or nil
+    if type(fn) == "function" then
+        local ok, v = pcall(fn)
+        if not ok or issecret(v) or v then return true end
+    end
+    return false
+end
+
+local LOCK_RETRY = 2   -- s between re-tries while auras are locked outside combat lockdown
+M.LOCK_RETRY = LOCK_RETRY
+
+function M.ScanBuffs()
+    if M.AurasLocked() then
+        if M.buffStatus ~= "unread" then M.buffStatus = "combat" end
+        -- locked without combat lockdown (just after combat, or the game says auras are secret): try again shortly.
+        -- In lockdown PLAYER_REGEN_ENABLED re-reads.
+        if not ns.InCombat() and not M.buffRetry and C_Timer and C_Timer.After then
+            M.buffRetry = true
+            C_Timer.After(LOCK_RETRY, function()
+                M.buffRetry = nil
+                ns.Safe("mp5 buffs", function()
+                    if mp5On() then
+                        M.ScanBuffs()
+                        M.Render()
+                    end
+                end)
+            end)
+        end
+        return
+    end
+    local auras = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    local tips = C_TooltipInfo and C_TooltipInfo.GetUnitAura
+    if type(auras) ~= "function" or type(tips) ~= "function" then
+        M.buffMp5, M.buffList, M.buffStatus = 0, {}, "missing"
+        return
+    end
+    local list = {}
+    local ok, err = pcall(function()
+        for i = 1, M.MAX_BUFFS do
+            local a = auras("player", i, "HELPFUL")
+            if a == nil or issecret(a) then break end
+            local name = a.name
+            if issecret(name) or type(name) ~= "string" then name = "?" end
+            local okTip, data = pcall(tips, "player", i, "HELPFUL")
+            local lines = okTip and not issecret(data) and type(data) == "table" and data.lines or nil
+            if type(lines) == "table" and not issecret(lines) then
+                local mp5, raidOff, text = 0, false, {}
+                for li = 2, #lines do   -- line 1 is the buff's name
+                    local l = lines[li]
+                    local s = type(l) == "table" and not issecret(l) and l.leftText or nil
+                    if type(s) == "string" and not issecret(s) then
+                        text[#text + 1] = s
+                        local v = M.ParseBuffMp5(s)
+                        if v then mp5 = mp5 + v end
+                        if s:lower():find("no effect while in a raid", 1, true) then raidOff = true end
+                    end
+                end
+                if mp5 > 0 then
+                    local joined = table.concat(text, " ")
+                    list[#list + 1] = { name = name, mp5 = mp5, group = M.BuffGroup(name, joined), raidOff = raidOff,
+                        inGame = M.InGameNumber(name) }
+                end
+            end
+        end
+    end)
+    if not ok then
+        M.buffStatus = "error"
+        ns.LogError("mp5 buffs", err)
+        return
+    end
+    M.buffMp5 = M.SumBuffs(list, inRaidInstance())
+    M.buffList, M.buffStatus = list, "ok"
+end
+
+-- Shown values: the game's numbers plus the buff MP5 (flat MP5 also ticks during the 5-second rule).
+function M.ShownBase()
+    if M.base == nil then return nil end
+    return M.base + (M.buffMp5 or 0)
+end
+function M.ShownCasting()
+    if M.casting == nil then return nil end
+    return M.casting + (M.buffMp5 or 0)
 end
 
 -- Current mana (may be secret; nil when unavailable).
@@ -324,6 +505,7 @@ local function readNow()
     if not mp5On() then return false end
     M.lastRegenAt = GetTime and GetTime() or 0
     M.ReadRegen()
+    M.ScanBuffs()
     M.Render()
     return true
 end
@@ -495,7 +677,7 @@ function M.Render()
     local inRule = f.showMp5 and M.base ~= nil and M.RuleRemaining() > 0
     local shown
     if f.showMp5 and M.base then
-        shown = inRule and (M.casting or M.base) or M.base
+        shown = inRule and (M.ShownCasting() or M.ShownBase()) or M.ShownBase()
         local c = inRule and CASTING_COLOR or BASE_COLOR
         right:SetText(shown .. " mp5")
         right:SetTextColor(c[1], c[2], c[3])
@@ -542,10 +724,17 @@ function M.AppendTooltip(tooltip, button)
     end
     local function n(v) return type(v) == "number" and tostring(v) or "?" end
     tooltip:AddLine("Mana regen", 1, 0.82, 0)
-    tooltip:AddLine("Not casting: " .. n(M.base) .. " MP5", 1, 1, 1)
-    tooltip:AddLine("While casting: " .. n(M.casting) .. " MP5", CASTING_COLOR[1], CASTING_COLOR[2], CASTING_COLOR[3])
+    tooltip:AddLine("Not casting: " .. n(M.ShownBase()) .. " MP5", 1, 1, 1)
+    tooltip:AddLine("While casting: " .. n(M.ShownCasting()) .. " MP5", CASTING_COLOR[1], CASTING_COLOR[2], CASTING_COLOR[3])
     tooltip:AddLine("From gear: " .. n(M.gear), 0.8, 0.8, 0.8)
-    tooltip:AddLine("From Spirit + buffs: " .. n(M.SpiritPart(M.base, M.gear)), 0.8, 0.8, 0.8)
+    tooltip:AddLine("From Spirit / Intellect: " .. n(M.SpiritPart(M.base, M.gear)), 0.8, 0.8, 0.8)
+    for _, e in ipairs(M.buffList or {}) do
+        if e.counted then
+            tooltip:AddLine(e.name .. ": " .. e.mp5, 0.8, 0.8, 0.8)
+        else
+            tooltip:AddLine(e.name .. ": " .. e.mp5 .. " (" .. tostring(e.why) .. ")", 0.5, 0.5, 0.5)
+        end
+    end
 end
 
 -- /hf debug regen
@@ -580,7 +769,12 @@ function M.Debug()
     for _, s in ipairs(M.gearSlots or {}) do
         say("    slot " .. s.slot .. ": " .. (s.value and tostring(s.value) or ("? (" .. tostring(s.why) .. ")")))
     end
-    say("  Spirit + buffs: " .. tostring(M.SpiritPart(M.base, M.gear)))
+    say("  Spirit / Intellect: " .. tostring(M.SpiritPart(M.base, M.gear)))
+    say("  buff MP5: " .. tostring(M.buffMp5) .. " (status " .. tostring(M.buffStatus) .. ")")
+    for _, e in ipairs(M.buffList or {}) do
+        say("    " .. tostring(e.name) .. ": " .. tostring(e.mp5) .. (e.counted and "" or (" not counted, " .. tostring(e.why))))
+    end
+    say("  shown: not casting=" .. tostring(M.ShownBase()) .. " casting=" .. tostring(M.ShownCasting()))
     say("  mana now: " .. show(M.ReadMana()) .. ", last readable: " .. tostring(M.lastMana) .. ", deficit: "
         .. tostring(M.lastDeficit) .. ", listening: " .. tostring(M.listening))
     say(string.format("  5-second rule: %.1f s left", M.RuleRemaining()))
