@@ -212,6 +212,8 @@ function M.ReadRegen()
     M.base = base
     M.casting = M.ToMp5(c)
     M.regenStatus = "ok"
+    M.restored = nil
+    M.Remember()
 end
 
 local function inRaidInstance()
@@ -306,6 +308,30 @@ function M.ScanBuffs()
     end
     M.buffMp5 = M.SumBuffs(list, inRaidInstance())
     M.buffList, M.buffStatus = list, "ok"
+    M.Remember()
+end
+
+-- Last readable values, saved per character (ns.db.mp5Last), so a /reload where the game keeps the regen secret
+-- (seen in a dungeon, out of combat) still shows the last known MP5 instead of nothing.
+function M.Remember()
+    local last = ns.db and ns.db.mp5Last
+    if type(last) ~= "table" then return end
+    last.base, last.casting = M.base, M.casting
+    if M.buffStatus == "ok" then last.buff = M.buffMp5 end
+end
+
+-- Restores the saved values while nothing was read yet this session. M.restored marks them for /hf debug regen.
+function M.Restore()
+    local last = ns.db and ns.db.mp5Last
+    if type(last) ~= "table" then return end
+    if M.base == nil and type(last.base) == "number" then
+        M.base = last.base
+        M.casting = type(last.casting) == "number" and last.casting or nil
+        M.restored = true
+    end
+    if M.buffStatus == "unread" and type(last.buff) == "number" then
+        M.buffMp5 = last.buff
+    end
 end
 
 -- Shown values: the game's numbers plus the buff MP5 (flat MP5 also ticks during the 5-second rule).
@@ -327,11 +353,29 @@ function M.ReadMana()
 end
 
 -- Readable (mana, max mana) of the player, or nil when either is secret / unavailable.
-function M.ReadManaPair()
+local function readManaPair()
     local cur = M.ReadMana()
     if issecret(cur) or type(cur) ~= "number" or not UnitPowerMax then return nil end
     local ok, mx = pcall(UnitPowerMax, "player", manaEnum())
     if not ok or issecret(mx) or type(mx) ~= "number" then return nil end
+    return cur, mx
+end
+
+-- Out-of-combat probe for /hf debug regen: does the game EVER let us read the player's mana out of combat? (A low-mana
+-- party message after a fight needs a readable percentage.) Counts only; never decides anything from it.
+M.manaProbe = { readable = 0, secret = 0 }
+function M.ReadManaPair()
+    local cur, mx = readManaPair()
+    if not ns.InCombat() then
+        local p = M.manaProbe
+        if cur and mx > 0 then
+            p.readable = p.readable + 1
+            p.lastPct = floor(cur * 100 / mx + 0.5)
+            p.lastAt = GetTime and GetTime() or 0
+        else
+            p.secret = p.secret + 1
+        end
+    end
     return cur, mx
 end
 
@@ -708,6 +752,7 @@ function M.Refresh()
         return
     end
     M.ResetBaseline()
+    M.Restore()
     if mp5On() and M.gearStatus == "unread" then M.ScanGear() end
     if not M.RequestRegen() then M.Render() end   -- a regen read renders itself: draw once
 end
@@ -763,7 +808,8 @@ function M.Debug()
         raw = ok and ("base=" .. show(b) .. " casting=" .. show(c)) or "error"
     end
     say("  GetManaRegen: " .. raw .. "  (status " .. tostring(M.regenStatus) .. ")")
-    say("  MP5 stored: not casting=" .. tostring(M.base) .. " casting=" .. tostring(M.casting))
+    say("  MP5 stored: not casting=" .. tostring(M.base) .. " casting=" .. tostring(M.casting)
+        .. (M.restored and " (last known, saved before /reload: the game keeps it secret right now)" or ""))
     say("  gear MP5: " .. tostring(M.gear) .. " (status " .. tostring(M.gearStatus) .. ", stats API "
         .. (statsFunction() and "yes" or "missing") .. ")")
     for _, s in ipairs(M.gearSlots or {}) do
@@ -777,6 +823,12 @@ function M.Debug()
     say("  shown: not casting=" .. tostring(M.ShownBase()) .. " casting=" .. tostring(M.ShownCasting()))
     say("  mana now: " .. show(M.ReadMana()) .. ", last readable: " .. tostring(M.lastMana) .. ", deficit: "
         .. tostring(M.lastDeficit) .. ", listening: " .. tostring(M.listening))
+    M.ReadManaPair()
+    local p = M.manaProbe
+    local seen = p.lastAt and string.format("yes, last %d%% %.0f s ago", p.lastPct, (GetTime and GetTime() or 0) - p.lastAt)
+        or "never"
+    say("  mana readable out of combat: " .. seen .. " (readable " .. p.readable .. "x, secret " .. p.secret
+        .. "x since /reload)")
     say(string.format("  5-second rule: %.1f s left", M.RuleRemaining()))
     local c = M.lastCast
     if c then

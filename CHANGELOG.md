@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.3
+
+- MP5 stays on your mana bar after a /reload in places where the game hides your mana regen (seen in a dungeon during
+  a quest event). The last known value is saved per character and shown until the game lets the addon read it again.
+- Fixed the "SetMouseClickEnabled ... forbidden object" error coming back in locked dungeons from some buff and debuff
+  icons.
+- Buff reminders: when the game hides only some buffs, reminders still work for the buffs the game confirms it shows.
+  When it hides all of them (boss or quest events in some dungeons), no reminders appear, because the addon can't see
+  who is missing a buff there. `/hf debug buffs` now shows the game's lock.
+
 ## 0.13.2
 
 - MP5 on your mana bar now includes buffs that give mana every 5 seconds, like Blessing of Wisdom and the camp's Mana

@@ -208,6 +208,36 @@ local function setActive(b, entry, count, reason, missingNames)
     return "ready"
 end
 
+-- Spell ids to ask the game about for one buff: the catalog ids plus the ids of the spell names it resolves now
+-- (the ranks the player knows). Secret or failing answers are left out.
+function BB.BuffSpellIds(def)
+    local ids, seen = {}, {}
+    local function add(id)
+        if type(id) == "number" and not issecret(id) and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    for _, id in ipairs(def and def.spellIds or {}) do add(id) end
+    if C_Spell and C_Spell.GetSpellInfo then
+        for _, spell in ipairs(def and def.names or {}) do
+            local ok, info = pcall(C_Spell.GetSpellInfo, spell)
+            if ok and info and not issecret(info) then
+                local idOk, id = pcall(function() return info.spellID end)
+                if idOk then add(id) end
+            end
+        end
+    end
+    return ids
+end
+
+-- With hidden auras on the unit, "missing" is only trusted when the game says this buff's aura is readable;
+-- otherwise the buff might be one of the hidden ones.
+function BB.BuffCheckable(key)
+    local def = Classes.BUFFS[key]
+    return def ~= nil and ns.Auras.SpellAuraReadable(BB.BuffSpellIds(def))
+end
+
 local ROLE_TAG = { TANK = "Tank buff", HEALER = "Healer buff", DAMAGER = "DPS buff" }
 
 -- Reads everything needed about a unit; returns info or nil plus the reason it is skipped.
@@ -228,13 +258,14 @@ local function gather(unit, cache)
     if dead or not connected then return fail(dead and "unit is dead" or "unit is offline") end
     local _, token = UnitClass(unit)
     if issecret(token) or not token then return fail("class unreadable") end
-    local auras, ok = ns.Auras.Snapshot(unit)
+    local auras, ok, hiddenAuras = ns.Auras.Snapshot(unit, true)
     if not ok then return fail("auras unreadable (combat or secret values): not treated as buffed") end
     local override = ns.Roles.GetOverride(unit)
     local role = override or ns.Roles.GetDetected(unit)
     local info = {
         unit = unit, name = UnitName(unit), class = token, auras = auras, role = role,
         roleSource = override and "override" or (role and "detected" or "none"), isSelf = unit == "player",
+        hiddenAuras = hiddenAuras or 0,
     }
     if cache then cache[unit] = info end
     return info
@@ -285,11 +316,22 @@ local function evaluate(unit, cache, percentOverride)
         info.role, info.isSelf, percent)) do
         if wanted[item.key] then
             diag.report[#diag.report + 1] = item
-            if item.missing then missing[#missing + 1] = item.key end
+            if item.missing then
+                if info.hiddenAuras > 0 and not BB.BuffCheckable(item.key) then
+                    item.unsure = true
+                else
+                    missing[#missing + 1] = item.key
+                end
+            end
         end
     end
+    diag.hiddenAuras = info.hiddenAuras
     if #missing == 0 then
-        diag.hidden = "has all assigned buffs"
+        local unsure = {}
+        for _, item in ipairs(diag.report) do if item.unsure then unsure[#unsure + 1] = item.key end end
+        diag.hidden = #unsure > 0
+            and ("game hides " .. info.hiddenAuras .. " buff(s) here; can't check " .. table.concat(unsure, "+"))
+            or "has all assigned buffs"
         return {}, nil, diag
     end
     return missing, reasonText(info.class, info.role, info.isSelf), diag
@@ -302,34 +344,48 @@ end
 
 -- Role buffs: returns result[unit] = { entry =, role =, reason = } (one extra per unit button; a "single"
 -- entry is only offered on the first unit missing it, and not at all while our aura sits on another unit).
+-- A role buff read from snapshots with hidden auras is only trusted when the game says its aura is readable.
+local function extraCheckable(entry, cache)
+    local anyHidden = false
+    for _, info in pairs(cache) do
+        if info and (info.hiddenAuras or 0) > 0 then anyHidden = true end
+    end
+    if not anyHidden then return true end
+    return ns.Auras.SpellAuraReadable(BB.BuffSpellIds({ spellIds = { entry.spellId }, names = { entry.spell } }))
+end
+BB.ExtraCheckable = extraCheckable
+
 local function evaluateExtras(cache)
     local result = {}
     local preset = ns.db.presets[ns.db.activePreset]
     local threshold = ns.db.buffs.warn and ns.db.buffs.threshold or 0
     local now = GetTime()
     for _, entry in ipairs(preset and preset.extras or {}) do
-        local mineOn = {}
-        for unit, info in pairs(cache) do
-            if info then
-                for _, aura in ipairs(info.auras) do
-                    if aura.isMine and extraMatches(entry, aura) then mineOn[unit] = true end
+        -- the game hides buffs here and can't confirm this one is readable: no reminder
+        if extraCheckable(entry, cache) then
+            local mineOn = {}
+            for unit, info in pairs(cache) do
+                if info then
+                    for _, aura in ipairs(info.auras) do
+                        if aura.isMine and extraMatches(entry, aura) then mineOn[unit] = true end
+                    end
                 end
             end
-        end
-        local claimed = false
-        for _, unit in ipairs(ns.UnitFrames.MEMBER_UNITS) do
-            local info = cache[unit]
-            if info and not result[unit] and not (entry.single and claimed) then
-                for _, e in ipairs(Presets.ResolveExtras(preset, info.role, info.isSelf)) do
-                    if e == entry then
-                        local elsewhere = false
-                        for other in pairs(mineOn) do
-                            if other ~= unit then elsewhere = true end
-                        end
-                        if Presets.GetMissingExtra(entry, info.auras, now, threshold, elsewhere) then
-                            local tag = info.isSelf and "Self buff" or (ROLE_TAG[info.role] or "Role buff")
-                            result[unit] = { entry = entry, role = info.role, reason = tag, isSelf = info.isSelf }
-                            claimed = true
+            local claimed = false
+            for _, unit in ipairs(ns.UnitFrames.MEMBER_UNITS) do
+                local info = cache[unit]
+                if info and not result[unit] and not (entry.single and claimed) then
+                    for _, e in ipairs(Presets.ResolveExtras(preset, info.role, info.isSelf)) do
+                        if e == entry then
+                            local elsewhere = false
+                            for other in pairs(mineOn) do
+                                if other ~= unit then elsewhere = true end
+                            end
+                            if Presets.GetMissingExtra(entry, info.auras, now, threshold, elsewhere) then
+                                local tag = info.isSelf and "Self buff" or (ROLE_TAG[info.role] or "Role buff")
+                                result[unit] = { entry = entry, role = info.role, reason = tag, isSelf = info.isSelf }
+                                claimed = true
+                            end
                         end
                     end
                 end
@@ -458,6 +514,7 @@ function BB.tankTarget(cache)
         end
     end
     if #tanks == 0 then return entry, nil, "no tank in the group" end
+    if not extraCheckable(entry, cache) then return entry, nil, "the game hides buffs here; can't check " .. entry.spell end
     if not ns.SpellKnown(entry.spell) then return entry, nil, "you don't know " .. entry.spell .. " yet" end
     local threshold = ns.db.buffs.warn and ns.db.buffs.threshold or 0
     local now = GetTime()
@@ -593,11 +650,46 @@ function BB:RefreshNow()
     applySmart(pending, cache)
 end
 
+-- Debug: what the game locks right now (restriction states, the global aura lock) and, per buff of your class,
+-- whether the game reports its aura as readable.
+local RESTRICTIONS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch", "Map" }
+function BB.LockLines()
+    local function answer(fn, ...)
+        if type(fn) ~= "function" then return "missing" end
+        local ok, v = pcall(fn, ...)
+        if not ok then return "error" end
+        if issecret(v) then return "SECRET" end
+        return tostring(v)
+    end
+    local lines = {}
+    local states = {}
+    local ra = C_RestrictedActions
+    local types = Enum and Enum.AddOnRestrictionType
+    for _, name in ipairs(RESTRICTIONS) do
+        local t = types and types[name]
+        states[#states + 1] = name .. "=" .. (t ~= nil and answer(ra and ra.GetAddOnRestrictionState, t) or "missing")
+    end
+    lines[#lines + 1] = "game lock: auras secret=" .. answer(C_Secrets and C_Secrets.ShouldAurasBeSecret)
+        .. " | restrictions: " .. table.concat(states, " ")
+    local class = ns.PlayerClass()
+    local parts = {}
+    for _, key in ipairs(class and Classes.CatalogBuffs(class) or {}) do
+        local def = Classes.BUFFS[key]
+        local ids = BB.BuffSpellIds(def)
+        local each = {}
+        for _, id in ipairs(ids) do each[#each + 1] = id .. "=" .. ns.Auras.SpellAuraSecrecy(id) end
+        parts[#parts + 1] = key .. "(" .. (#each > 0 and table.concat(each, ",") or "no ids") .. ")"
+    end
+    if #parts > 0 then lines[#lines + 1] = "aura hidden per spell (no = readable): " .. table.concat(parts, " ") end
+    return lines
+end
+
 function BB:Debug()
     if not ns.db then return end
     ns:Print("buff debug (combat: " .. tostring(ns.InCombat()) .. ", grouped: " .. tostring(ns.InGroup())
         .. ", preset: " .. tostring(ns.db.presets[ns.db.activePreset] and ns.db.presets[ns.db.activePreset].name)
         .. ", you: " .. tostring(ns.PlayerClass()) .. ")")
+    for _, line in ipairs(BB.LockLines()) do ns:Print(line) end
     local cache = {}
     for _, b in ipairs(BB.buttons) do
         local missing, _, d = evaluate(b.unit, cache)
@@ -612,6 +704,7 @@ function BB:Debug()
         end
         parts[#parts + 1] = string.format("button shown=%s alpha=%.1f level=%d count=%s", tostring(b:IsShown()),
             b:GetAlpha(), b:GetFrameLevel(), tostring(b.missingCount))
+        if (d.hiddenAuras or 0) > 0 then parts[#parts + 1] = "hidden by game: " .. d.hiddenAuras end
         parts[#parts + 1] = #missing > 0 and "WOULD SHOW" or ("hidden: " .. tostring(d.hidden))
         ns:Print(table.concat(parts, " | "))
         -- every assigned buff: present or missing, the matching aura, time left, % left and the rule that applied

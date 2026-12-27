@@ -526,11 +526,16 @@ Auras.IsForbidden = isForbidden
 local function setMouseNow(frame, mouse, inside)
     -- a forbidden button keeps its XML template defaults (clicks off): nothing to do, nothing to retry
     if isForbidden(frame) then return end   -- no field writes on it either
-    -- hover tooltip only; clicks always fall through to the secure unit button underneath
-    if frame.SetMouseClickEnabled then frame:SetMouseClickEnabled(false) end
-    if frame.SetMouseMotionEnabled then frame:SetMouseMotionEnabled(mouse) end
-    if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(inside) end
-    frame.hfMouseKey = (mouse and "m" or "-") .. (inside and "i" or "-")
+    -- hover tooltip only; clicks always fall through to the secure unit button underneath.
+    -- In a locked instance (Map/Encounter restriction) the game also refuses these calls on buttons that pass the
+    -- IsForbidden test (real log 13:40, x10). Such a button keeps its template defaults (clicks off); stop quietly.
+    local ok = pcall(function()
+        if frame.SetMouseClickEnabled then frame:SetMouseClickEnabled(false) end
+        if frame.SetMouseMotionEnabled then frame:SetMouseMotionEnabled(mouse) end
+        if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(inside) end
+    end)
+    if not ok then return end
+    pcall(function() frame.hfMouseKey = (mouse and "m" or "-") .. (inside and "i" or "-") end)
 end
 
 local function flushMouse()
@@ -1542,21 +1547,52 @@ function Auras.Prepare(button)
 end
 
 -- Plain list of {spellId, name, expirationTime} for buff evaluation (out of combat only).
-function Auras.Snapshot(unit)
+-- partial = true: a hidden (secret) aura is skipped instead of failing the whole read. The third return value is
+-- the number of skipped auras; callers must then only trust "missing" for spells the game reports as readable
+-- (Auras.SpellAuraReadable). WoW Forever hides aura data in some instances even out of combat.
+function Auras.Snapshot(unit, partial)
     local out = {}
-    if ns.InCombat() then return out, false end
+    if ns.InCombat() then return out, false, 0 end
     local list = enumerate(unit, "HELPFUL", 40, debugInfo)
-    if not list then return out, false end
+    if not list then return out, false, 0 end
+    local skipped = 0
     for _, aura in ipairs(list) do
-        local id, name, exp = aura.spellId, aura.name, aura.expirationTime
-        if issecret(id) or issecret(name) or issecret(exp) then
-            return out, false
+        local id, name, exp
+        local okRead = not issecret(aura)
+            and pcall(function() id, name, exp = aura.spellId, aura.name, aura.expirationTime end)
+        local hidden = not okRead or issecret(id) or issecret(name) or issecret(exp)
+        if hidden then
+            if not partial then return out, false, 0 end
+            skipped = skipped + 1
+        else
+            local source = aura.sourceUnit
+            local mine = not issecret(source) and source == "player"
+            local duration = aura.duration
+            if issecret(duration) or type(duration) ~= "number" then duration = nil end
+            out[#out + 1] = { spellId = id, name = name, expirationTime = exp or 0, isMine = mine, duration = duration }
         end
-        local source = aura.sourceUnit
-        local mine = not issecret(source) and source == "player"
-        local duration = aura.duration
-        if issecret(duration) or type(duration) ~= "number" then duration = nil end
-        out[#out + 1] = { spellId = id, name = name, expirationTime = exp or 0, isMine = mine, duration = duration }
     end
-    return out, true
+    return out, true, skipped
+end
+
+-- The game's own answer to "is this spell's aura hidden from addons right now?" (C_Secrets.ShouldSpellAuraBeSecret).
+-- Returns "no" (readable), "yes", "unknown" (secret/error answer) or "missing" (API absent).
+function Auras.SpellAuraSecrecy(spellId)
+    local api = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
+    if type(api) ~= "function" then return "missing" end
+    local ok, v = pcall(api, spellId)
+    if not ok or issecret(v) then return "unknown" end
+    if v == false then return "no" end
+    if v == true then return "yes" end
+    return "unknown"
+end
+
+-- True only when the game confirms every given spell id's aura is readable (at least one id needed).
+function Auras.SpellAuraReadable(ids)
+    local n = 0
+    for _, id in ipairs(ids or {}) do
+        if Auras.SpellAuraSecrecy(id) ~= "no" then return false end
+        n = n + 1
+    end
+    return n > 0
 end
