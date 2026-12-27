@@ -1860,3 +1860,92 @@ describe("mp5: buff MP5 never reads locked auras", function()
         clean()
     end)
 end)
+
+-- ====================================================================================================================
+-- 0.13.3: a /reload inside a locked dungeon (GetManaRegen secret even out of combat) lost the MP5 number. The last
+-- readable values are now saved per character (ns.db.mp5Last) and shown until a fresh read.
+describe("mp5: last known value survives a /reload while the regen is secret", function()
+    local function charWith(last)
+        return { version = 4, frames = { showMp5 = true }, mp5Last = last }
+    end
+    it("a readable read is saved (sparse save keeps it) and a buff scan adds the buff part", function()
+        local ns = boot({ mp5 = true })
+        assertEquals(ns.db.mp5Last.base, 142); assertEquals(ns.db.mp5Last.casting, 43)
+        local saved = save()
+        assertNotNil(saved.mp5Last, "mp5Last is saved")
+        assertEquals(saved.mp5Last.base, 142); assertEquals(saved.mp5Last.casting, 43)
+    end)
+    it("reload with the regen secret: the saved values (with the saved buff MP5) are shown", function()
+        local ns = H.boot({ group = 4, party = PARTY, char = charWith({ base = 146, casting = 63, buff = 30 }),
+            setup = function(S)
+                S.manaRegenSecret = true
+                mock.setGlobal("C_Secrets", { ShouldAurasBeSecret = function() return true end })   -- locked dungeon
+            end })
+        local b = btn(ns, "player")
+        assertEquals(ns.Mp5.regenStatus, "secret")
+        assertTrue(ns.Mp5.restored == true)
+        assertTrue(shown(b.mp5Text)); assertEquals(text(b.mp5Text), "176 mp5")
+        setMana(100); powerEvent()
+        assertEquals(text(b.mp5Text), "93 mp5", "casting value + buff during the rule")
+        clean("restore"); errorLogEmpty(ns, "restore")
+    end)
+    it("a fresh readable read replaces the saved values and clears the restored mark", function()
+        local ns = H.boot({ group = 4, party = PARTY, char = charWith({ base = 999, casting = 999 }) })
+        assertEquals(ns.Mp5.base, 142)
+        assertNil(ns.Mp5.restored)
+        assertEquals(ns.db.mp5Last.base, 142)
+    end)
+    it("/hf debug regen says the value is the saved one", function()
+        H.boot({ group = 4, party = PARTY, char = charWith({ base = 146, casting = 63 }),
+            setup = function(S) S.manaRegenSecret = true end })
+        mock.printed = {}
+        local fn; for _, f in pairs(_G.SlashCmdList) do fn = f end
+        assertTrue(pcall(fn, "debug regen"))
+        assertNotNil(table.concat(mock.printed, "\n"):find("saved before /reload", 1, true))
+    end)
+    it("bad saved values are dropped (no number shown, no error)", function()
+        for _, bad in ipairs({ { base = "146" }, { base = -5 }, { base = 0 / 0 }, { base = 1e9 }, "junk", { other = 1, base = 50 } }) do
+            local ns = H.boot({ group = 4, party = PARTY, char = charWith(bad), setup = function(S) S.manaRegenSecret = true end })
+            assertEquals(type(ns.db.mp5Last), "table")
+            assertNil(ns.db.mp5Last.other)
+            if type(bad) == "table" and bad.base == 50 then
+                assertEquals(text(btn(ns, "player").mp5Text), "50 mp5")
+            else
+                assertNil(ns.Mp5.base)
+                assertFalse(shown(btn(ns, "player").mp5Text))
+            end
+            clean("bad"); errorLogEmpty(ns, "bad")
+        end
+    end)
+end)
+
+describe("mp5: /hf debug regen says whether mana is ever readable out of combat", function()
+    it("never, while the game keeps mana secret out of combat", function()
+        local ns = boot({ mp5 = true, mana = true })
+        mock.state.secret = true
+        ns.Mp5.manaProbe = { readable = 0, secret = 0 }
+        local ok, err, out = H.slash("debug regen")
+        assertTrue(ok, tostring(err))
+        assertNotNil(out:find("mana readable out of combat: never (readable 0x, secret 1x", 1, true), out)
+        mock.state.secret = false
+        clean(); errorLogEmpty(ns)
+    end)
+    it("yes with the last %, when a readable reading happened out of combat", function()
+        local ns = boot({ mp5 = true, mana = true })
+        ns.Mp5.manaProbe = { readable = 0, secret = 0 }
+        mock.state.units.player.power, mock.state.units.player.maxPower = 750, 3000
+        local ok, err, out = H.slash("debug regen")
+        assertTrue(ok, tostring(err))
+        assertNotNil(out:find("mana readable out of combat: yes, last 25%", 1, true), out)
+        clean(); errorLogEmpty(ns)
+    end)
+    it("readings in combat are not counted", function()
+        local ns = boot({ mp5 = true, mana = true })
+        ns.Mp5.manaProbe = { readable = 0, secret = 0 }
+        H.enterCombat()
+        ns.Mp5.ReadManaPair()
+        assertEquals(ns.Mp5.manaProbe.readable + ns.Mp5.manaProbe.secret, 0)
+        H.leaveCombat()
+        clean(); errorLogEmpty(ns)
+    end)
+end)

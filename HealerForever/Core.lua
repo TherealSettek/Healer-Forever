@@ -87,6 +87,8 @@ ns.DEFAULTS = {
     errorLog = {},
     marks = {},
     debugLog = {},
+    -- last readable MP5 (not a setting): shown after a /reload while the game keeps the regen secret (some instances)
+    mp5Last = {},
     minimap = { hide = false, angle = 220, badges = true, lockPos = false },
     pins = { enabled = true, showEdge = true, showPets = false, size = 16, showRole = true, showNames = true,
         pulse = true, markCorpse = true },
@@ -669,6 +671,14 @@ local function buildDB(saved)
     if ns.RaidLayout then db.raid = ns.RaidLayout.Normalize(db.raid, ns.DEFAULTS.raid) end
     if type(db.errorLog) ~= "table" then db.errorLog = {} end
     if type(db.marks) ~= "table" then db.marks = {} end
+    if type(db.mp5Last) ~= "table" then db.mp5Last = {} end
+    for _, k in ipairs({ "base", "casting", "buff" }) do
+        local v = db.mp5Last[k]
+        if type(v) ~= "number" or v ~= v or v < 0 or v > 100000 then db.mp5Last[k] = nil end
+    end
+    for k in pairs(db.mp5Last) do
+        if k ~= "base" and k ~= "casting" and k ~= "buff" then db.mp5Last[k] = nil end
+    end
     -- the "hide Blizzard party frames" option was removed (taint risk): drop the saved keys
     db.hideBlizzardParty = nil
     db.taintMigrated = nil

@@ -320,7 +320,11 @@ describe("buff button: /hf debug buffs", function()
         C_UnitAuras.GetUnitAuras = function() return { { spellId = mock.newSecret(), name = "x", expirationTime = 0 } } end
         local out = debug()
         C_UnitAuras.GetUnitAuras = real
-        assertNotNil(out:find("auras unreadable", 1, true), out)
+        -- 0.13.3: the hidden aura is skipped and the buff can't be confirmed readable, so no button either way
+        local line = out:match("party1 |[^\n]*")
+        assertNotNil(line, out)
+        assertNotNil(line:find("can't check", 1, true) or line:find("auras unreadable", 1, true), line)
+        assertNil(line:find("WOULD SHOW", 1, true), line)
     end)
     it("reason: preset assigns no buff to this class/role", function()
         local ns = boot({ group = 2, units = PARTY })

@@ -237,6 +237,23 @@ describe("aura mouse: forbidden aura buttons (0.13.2)", function()
         assertEquals(n, 0, "nothing in the error log: " .. (n > 0 and tostring(ns.db.errorLog[1].message) or ""))
         assertEquals(#mock.errors, 0, errstr())
     end)
+    it("a button that passes IsForbidden but still refuses the setters: nothing logged, no Lua error (0.13.3)", function()
+        local ns = boot({ cfg = function(a) a.showBuffs = true end })
+        S.refusedAuraButtons = true
+        auras("party1", 3, 2)
+        mock.fire("UNIT_AURA", "party1"); mock.flushTimers(); mock.refreshContainers()
+        ns.db.auras.buffSize = ns.db.auras.buffSize + 2; ns:Changed("auras"); mock.flushTimers()
+        enterCombat(); auras("party2", 4, 1); mock.fire("UNIT_AURA", "party2"); mock.flushTimers(); mock.refreshContainers()
+        leaveCombat(); mock.flushTimers()
+        local refused = 0
+        for _, it in ipairs(allFrames(ns)) do
+            if st(it.f).refused then refused = refused + 1 end
+        end
+        assertTrue(refused > 0, "the test made refusing buttons")
+        local n = type(ns.db.errorLog) == "table" and #ns.db.errorLog or 0
+        assertEquals(n, 0, "nothing in the error log: " .. (n > 0 and tostring(ns.db.errorLog[1].message) or ""))
+        assertEquals(#mock.errors, 0, errstr())
+    end)
     it("IsForbidden itself failing or missing counts as not forbidden (normal buttons keep working)", function()
         local ns = boot()
         assertFalse(ns.Auras.IsForbidden({}))

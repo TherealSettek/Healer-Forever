@@ -737,7 +737,7 @@ local function makeGroupButton(c, grp)
             track(self, method, v)
             local s = rawget(self, "__s")
             s.mouseCalls = (s.mouseCalls or 0) + 1
-            if s.forbidden then
+            if s.forbidden or s.refused then
                 -- real log (out of combat, x20): a forbidden aura button rejects every method call from addon code
                 error("calling '" .. method .. "' on bad self (Attempt to access forbidden object from code tainted by an AddOn)")
             end
@@ -757,6 +757,9 @@ local function makeGroupButton(c, grp)
     rawget(btn, "__s").shown = false
     -- S.forbiddenAuraButtons = true: buttons come out forbidden (IsForbidden true, mouse setters raise)
     if M.state.forbiddenAuraButtons then rawget(btn, "__s").forbidden = true end
+    -- S.refusedAuraButtons = true: IsForbidden says false, yet the mouse setters still raise (real log 13:40, locked
+    -- dungeon, Auras.lua:530, x10)
+    if M.state.refusedAuraButtons then rawget(btn, "__s").refused = true end
     rawset(btn, "IsForbidden", function(self) return rawget(self, "__s").forbidden == true end)
     return btn
 end
@@ -1829,7 +1832,8 @@ end
 function M.wrapAura(a)
     local out = {}
     for k, v in pairs(a) do
-        if (M.state.secret or M.state.secretAll) and type(v) ~= "boolean" and k ~= "auraInstanceID" then out[k] = M.newSecret() else out[k] = v end
+        -- a.__secret: this one aura is hidden by the game (WoW Forever instance lock), the others stay readable
+        if (M.state.secret or M.state.secretAll or a.__secret) and type(v) ~= "boolean" and k ~= "auraInstanceID" then out[k] = M.newSecret() else out[k] = v end
     end
     if a.__badIcon then
         out.icon = nil
