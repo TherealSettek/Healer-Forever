@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.4
+
+- New option in General: "Hide party frames when solo". When it's on, your party frames only show while you're in a group: in a party you stay part of the group, and when you're solo they hide. It switches by itself when people join or leave, also in combat. Off by default, so nothing changes unless you turn it on.
+- `/hf debug regen` shows whether the game ever lets the addon read your mana out of combat.
+
 ## 0.13.3
 
 - MP5 stays on your mana bar after a /reload in places where the game hides your mana regen (seen in a dungeon during

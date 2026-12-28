@@ -46,6 +46,9 @@ Options:RegisterPane("general", "General", 1, function(pane)
     add(track(UI.Checkbox(pane, "Show player (yourself) in the party frames",
         function() return ns.db.frames.showPlayer end,
         function(v) ns.db.frames.showPlayer = v; ns:Changed("frames") end)))
+    add(track(UI.Checkbox(pane, "Hide party frames when solo",
+        function() return ns.db.frames.hideSolo end,
+        function(v) ns.db.frames.hideSolo = v; ns:Changed("frames") end)))
     add(track(UI.Checkbox(pane, "Show pets",
         function() return ns.db.frames.showPets end,
         function(v) ns.db.frames.showPets = v; ns:Changed("frames") end)))
