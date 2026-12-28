@@ -180,3 +180,9 @@
   but never added (`M.IN_GAME_NUMBER`). Camp Mana Well: not verified yet (assumed left out, like Wisdom).
 - Mana Well and Blessing of Wisdom don't stack: only the bigger counts. "No effect while in a raid" buffs count 0 in a raid instance.
 - Tooltip: Not casting / While casting (shown totals), From gear, From Spirit / Intellect, then each buff by name.
+
+## Hide party frames when solo (0.13.4)
+- Asked for by a CurseForge user. Checkbox in General, right under "Show player"; off by default.
+- Done with a secure visibility driver on the party anchor ("[group] show; hide"; in the soft raid suspend
+  "[group:raid] hide; [group] show; hide"), so it switches in combat with no addon code in the protected path.
+- No mockup (a single checkbox), approved by the owner.

@@ -1497,7 +1497,41 @@ function UF:Layout(silent)
     UF:ApplyLock()
     UF:UpdateEverything()
     UF:RefreshAllThreatStrips()
+    UF:ApplyVisibility()
     ns:Fire("FRAMES_LAID_OUT")
+end
+
+-- The secure visibility driver of the party anchor (nil = none, the addon shows / hides it). The game runs it, so
+-- joining or leaving a group shows / hides the frames even in combat without addon code in the protected path.
+--   hard suspended: none (the anchor stays hidden).
+--   soft suspended (Auto inside a raid): hide in a raid; with "Hide party frames when solo" also hide when solo.
+--   not suspended: "Hide party frames when solo" on -> show only in a group; off -> none.
+function UF.WantedVisibility()
+    local hideSolo = ns.db and ns.db.frames and ns.db.frames.hideSolo
+    if UF.suspended and not UF.softSuspended then return nil end
+    if UF.softSuspended then
+        return hideSolo and "[group:raid] hide; [group] show; hide" or "[group:raid] hide; show"
+    end
+    return hideSolo and "[group] show; hide" or nil
+end
+
+function UF:ApplyVisibility()
+    if not UF.anchor then return end
+    if ns.InCombat() then
+        ns:AfterCombat("uf-visibility", function() UF:ApplyVisibility() end, true)
+        return
+    end
+    local want = UF.WantedVisibility()
+    if want == UF.visDriver then return end
+    if UF.visDriver then UnregisterStateDriver(UF.anchor, "visibility") end
+    UF.visDriver = want
+    if want then
+        RegisterStateDriver(UF.anchor, "visibility", want)
+    elseif UF.suspended then
+        UF.anchor:Hide()
+    else
+        UF.anchor:Show()
+    end
 end
 
 -- Raid layout switch (out of combat only; the caller queues it otherwise). Un-suspended: today's party Layout runs
@@ -1516,10 +1550,7 @@ function UF:SetSuspended(suspended, soft)
         return
     end
     if suspended == (UF.suspended or false) and soft == (UF.softSuspended or false) then return end
-    if UF.softSuspended then
-        UnregisterStateDriver(UF.anchor, "visibility")
-        UF.softSuspended = nil
-    end
+    UF.softSuspended = nil
     if suspended then
         if UF.hovered and GameTooltip then GameTooltip:Hide() end
         UF.hovered = nil
@@ -1531,7 +1562,6 @@ function UF:SetSuspended(suspended, soft)
             end
             UF.suspended, UF.softSuspended = true, true
             UF.anchor:Hide()
-            RegisterStateDriver(UF.anchor, "visibility", "[group:raid] hide; show")
         else
             UF.suspended = true
             for _, button in ipairs(UF.buttons) do
@@ -1541,6 +1571,7 @@ function UF:SetSuspended(suspended, soft)
             end
             UF.anchor:Hide()
         end
+        UF:ApplyVisibility()
     else
         UF.suspended = nil
         UF.anchor:Show()
